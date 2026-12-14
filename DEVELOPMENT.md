@@ -22,8 +22,16 @@ godot --headless --path . --script tests/smoke.gd
 godot --headless --path . --script tests/pilot.gd
 ```
 
-The suite checks movement, boundaries, dash safety, warning geometry, all twelve rules and the three synergies, pause and drafts, deterministic offers, boss phase transitions, restart and reopening the record file. Six seeds each exercise six minutes of simulation with contact damage suppressed for coverage. A separate scripted pilot exercises the opening without damage suppression. Visual inspection covers the title, arena, draft, selection, boss and pause layout.
+The suite checks movement, boundaries, dash safety, warning geometry, the original rules, rule synergies and the three mastery paths, pause and drafts, deterministic offers, boss phase transitions, restart and reopening the record file. Six seeds each exercise six minutes of simulation with contact damage suppressed for coverage. A separate scripted pilot exercises the opening without damage suppression. Visual inspection covers the arena, drafts, both bosses, and environmental patterns.
 
 ## Phase 1 playtest
 
-Watch for whether you can read each opening warning while looking at Zero, whether the first draft gives you a difficult choice, and whether the King's final chime makes you want another attempt. The King and arena use raster illustrations. Zero and card emblems use layered procedural art. Dedicated character sprite sheets, fully articulated boss artwork and fully illustrated cards remain candidates for the art pass after playtest. Long-term progression, run suspension, additional arenas and modes are later milestones. Cross-device performance and the sound mix still need hands-on testing.
+Watch for whether you can read each opening warning while looking at Zero, whether the first draft gives you a difficult choice, and whether the King's final chime makes you want another attempt. The arena and bosses use raster illustrations. Zero, boss arms, and card emblems use layered procedural art. Dedicated character sprite sheets and full card illustrations are future art work. Long-term progression, run suspension, additional arenas and modes are later milestones. Cross-device performance and the sound mix still need hands-on testing.
+
+## Gameplay enhancement checkpoint
+
+The original build is recoverable through Git tag `backup-phase-one`. Additional geometry lives in `game/patterns.gd`, and the environmental and Warden timelines live in `game/encounters.gd`. The normal hazard director avoids stacking large fields. Authored encounters use explicit mixes and clear the field at major transitions.
+
+The updated pilot includes an adaptive route, a fixed perimeter loop, and a stationary route with Frozen Time. These are repeatable simulations, with contact damage enabled. The smoke suite additionally checks pattern warnings, splitting, mastery drafts, vortex captures, cooldowns and encounter timelines. In a first player run, check how quickly you notice the laser's rotation arrows, whether you move inward for the floor collapse, and which mastery changes your movement most.
+
+The soundscape is synthesized locally. The arena and both bosses use original generated illustrations, with procedural arm animation, atmosphere, player artwork and effects. The visuals were inspected on an Apple M1 Pro at desktop and smaller window sizes. Human balance, audio mix and broader hardware performance remain playtest items.

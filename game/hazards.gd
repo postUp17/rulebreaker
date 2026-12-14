@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Patterns = preload("res://game/patterns.gd")
 const COST = {"cog": 1, "impact": 2, "ring": 3, "gate": 4}
 const NAMES = {"cog": "a wandering cog", "impact": "an orbital impact", "ring": "a shockwave", "gate": "a clockwork gate"}
 const ARENA := Rect2(54, 112, 1172, 550)
@@ -7,6 +8,7 @@ const ARENA := Rect2(54, 112, 1172, 550)
 var live: Array[Dictionary] = []
 var next := 0.5
 var opening := 0
+var last_collapse := 5.0
 var rng := RandomNumberGenerator.new()
 
 func spawn(kind: String, target: Vector2, seconds: float, variant := 0, boss := false) -> Dictionary:
@@ -32,9 +34,11 @@ func spawn(kind: String, target: Vector2, seconds: float, variant := 0, boss := 
 			var gap := target.y if vertical else target.x
 			gap += rng.randf_range(-128, 128)
 			gap = clampf(gap, 210, 565) if vertical else clampf(gap, 177, 1101)
-			h.merge({"vertical": vertical, "reverse": variant % 4 >= 2, "gap": gap, "speed": 267.0 if boss else 245.0}, true)
+			h.merge({"gap_width": 62.0 if boss else 68.0, "vertical": vertical, "reverse": variant % 4 >= 2, "gap": gap, "speed": 267.0 if boss else 245.0}, true)
 			h.life = (ARENA.size.x if vertical else ARENA.size.y) / h.speed + 1.38
 			h.warn = 1.2
+		_:
+			Patterns.configure(h, target, variant, ARENA)
 	live.append(h)
 	return h
 
@@ -43,39 +47,53 @@ func direct(dt: float, seconds: float, target: Vector2) -> bool:
 	if next > 0:
 		return false
 	next = maxf(1.22, 2.15 - seconds / 250)
-	# Stage each warning language before the director starts mixing them.
-	if opening < 6:
-		const OPENING = ["cog", "cog", "impact", "cog", "ring", "gate"]
-		const BEATS = [2.1, 2.8, 2.5, 3.3, 4.4, 3.0]
-		spawn(OPENING[opening], target, seconds, rng.randi_range(0, 3))
+	# Teach the sweep and impact silhouettes before mixing large patterns.
+	if opening < 8:
+		const OPENING = ["beam", "orb", "impact", "orb", "ring", "gate", "split", "impact"]
+		const BEATS = [2.55, 2.5, 2.6, 3.1, 4.1, 4.1, 2.7, 1.7]
+		spawn(OPENING[opening], target, seconds, opening)
 		next = BEATS[opening]
 		opening += 1
 		return true
-	var budget := mini(19, 4 + floori(seconds / 14))
+	next = maxf(0.86, 1.55 - seconds / 510.0)
 	var spent := 0
 	var heavy := false
 	for h in live:
 		if h.safe <= 0:
-			spent += COST[h.kind]
-			heavy = heavy or h.kind in ["ring", "gate"]
-	var options: Array[String] = ["cog", "cog"]
-	options.append_array(["impact", "impact"])
+			spent += COST.get(h.kind, Patterns.COST.get(h.kind, 1))
+			heavy = heavy or h.kind in Patterns.FIELD
+	var options: Array[String] = ["orb", "cog", "impact", "impact", "split"]
 	if not heavy:
-		options.append_array(["ring", "gate"])
+		options.append_array(["ring", "beam", "gate"])
+		if seconds >= 39:
+			options.append_array(["collapse", "collapse"])
+		if seconds >= 278:
+			options.append_array(["refuge", "refuge"])
 	var kind := options[rng.randi_range(0, options.size() - 1)]
-	if spent + COST[kind] > budget:
+	if seconds >= 39 and seconds - last_collapse > 34 and not heavy:
+		kind = "collapse"
+	if spent + COST.get(kind, Patterns.COST.get(kind, 1)) > mini(24, 9 + floori(seconds / 12)):
+		next = 0.4
 		return false
 	var position := target
-	if kind == "impact" and seconds > 20:
-		position += Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(0, 86)
+	if kind == "impact":
+		position += Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(0, 43)
+	if kind == "collapse":
+		last_collapse = seconds
+		# Safe interior should remain navigable while the outer deck is gone.
+		live = live.filter(func(h): return h.kind != "split")
 	spawn(kind, position, seconds, rng.randi_range(0, 3))
 	return true
 
 func step(h: Dictionary, dt: float, target: Vector2, repulsion: bool) -> void:
 	h.age += dt
-	if h.kind != "cog" or h.age < h.warn:
+	if h.kind not in Patterns.MOBILE or h.age < h.warn:
 		return
-	var velocity: Vector2 = h.vel
+	if h.kind == "spiral" and h.safe <= 0:
+		var t: float = h.age - h.warn
+		h.at = ARENA.get_center() + Vector2.from_angle(h.angle + t * 1.22) * (52 + t * 119)
+		return
+	var velocity: Vector2 = h.get("vel", Vector2.ZERO)
 	if repulsion and h.safe <= 0 and target.distance_to(h.at) < 95:
 		var outward := target.direction_to(h.at)
 		velocity = (velocity + outward * 780.0 * dt).normalized() * velocity.length()
@@ -98,7 +116,7 @@ static func hits(h: Dictionary, target: Vector2, radius: float) -> bool:
 	if h.age < h.warn or h.age >= h.life or h.safe > 0:
 		return false
 	match h.kind:
-		"cog", "impact":
+		"cog", "impact", "orb", "split", "spiral":
 			return target.distance_to(h.at) < h.radius + radius - 3
 		"ring":
 			var distance: float = h.at.distance_to(target)
@@ -108,5 +126,17 @@ static func hits(h: Dictionary, target: Vector2, radius: float) -> bool:
 		"gate":
 			var axis := target.x if h.vertical else target.y
 			var cross := target.y if h.vertical else target.x
-			return absf(axis - gate_axis(h)) < radius + 9 and absf(cross - h.gap) > 74 - radius * 0.6
-	return false
+			return absf(axis - gate_axis(h)) < radius + 9 and absf(cross - h.gap) > h.gap_width - radius * 0.6
+	return Patterns.hits(h, target, radius)
+
+func split_expired() -> bool:
+	var fractured := false
+	for h in live.duplicate():
+		if h.kind != "split" or h.safe > 0 or h.age < h.life:
+			continue
+		fractured = true
+		var heading: float = h.vel.angle()
+		for offset in [-0.82, 0.0, 0.82]:
+			var direction := Vector2.from_angle(heading + offset)
+			live.append({"kind": "orb", "at": (h.at + direction * 23).clamp(ARENA.position + Vector2.ONE * 20, ARENA.end - Vector2.ONE * 20), "radius": 16.0, "vel": direction * 221, "age": 0.0, "warn": 0.85, "life": 6.2, "safe": 0.0, "boss": h.boss})
+	return fractured

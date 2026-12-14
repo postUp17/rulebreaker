@@ -4,6 +4,8 @@ const Runner = preload("res://game/runner.gd")
 const Hazards = preload("res://game/hazards.gd")
 const Rules = preload("res://game/rules.gd")
 const Cards = preload("res://game/cards.gd")
+const Patterns = preload("res://game/patterns.gd")
+const Encounters = preload("res://game/encounters.gd")
 const King = preload("res://game/king.gd")
 const Audio = preload("res://game/audio.gd")
 const Art = preload("res://game/stage.gd")
@@ -15,6 +17,9 @@ var player = Runner.new()
 var hazards = Hazards.new()
 var rules = Rules.new()
 var king = King.new()
+var encounters = Encounters.new()
+var near_misses := 0
+var next_graze := 0.0
 var audio = Audio.new()
 var art = Art.new()
 var ui = Interface.new()
@@ -25,6 +30,7 @@ var seconds := 0.0
 var next_draft := 20.0
 var offers: Array = []
 var reroll := true
+var mastery_draft := false
 var best := 0.0
 var was_best := false
 var cause := ""
@@ -53,6 +59,9 @@ func start(explicit_seed: int = 0) -> void:
 	player = Runner.new()
 	hazards = Hazards.new()
 	king = King.new()
+	encounters = Encounters.new()
+	near_misses = 0
+	next_graze = 0
 	rules = Rules.new()
 	rules.activation.connect(_rule_effect)
 	hazards.rng.seed = seed_value
@@ -62,6 +71,7 @@ func start(explicit_seed: int = 0) -> void:
 	offers.clear()
 	selected = ""
 	reroll = true
+	mastery_draft = false
 	was_best = false
 	cause = ""
 	banner_left = 0
@@ -75,7 +85,7 @@ func set_mode(value: String) -> void:
 	pending_dash = false
 	if mode == "play":
 		player.grace = maxf(player.grace, 0.48)
-	audio.set_layer(mode in ["play", "pause", "draft", "selected"], king.active)
+	audio.set_layer(mode in ["play", "pause", "draft", "selected"], king.active, encounters.mini_phase >= 0)
 	ui.rebuild()
 
 func save_record() -> void:
@@ -133,8 +143,13 @@ func simulate(dt: float, direction: Vector2, dash: bool) -> void:
 		audio.play("dash")
 		art.burst(rules.trail_start, Rules.CYAN, 38, 9)
 	var dashing: bool = player.dash_active
+	if not dashing:
+		var pull := Vector2.ZERO
+		for h in hazards.live:
+			pull += Patterns.pull(h, player.pos)
+		player.pos = (player.pos + pull.limit_length(115.0) * dt).clamp(ARENA.position + Vector2.ONE * Runner.RADIUS, ARENA.end - Vector2.ONE * Runner.RADIUS)
 	if last_dash and not dashing:
-		rules.dash_finished(player)
+		rules.dash_finished(player, hazards.live)
 	last_dash = dashing
 	rules.tick(dt, seconds, player)
 	match king.step(dt, seconds, player.pos, hazards):
@@ -154,23 +169,64 @@ func simulate(dt: float, direction: Vector2, dash: bool) -> void:
 			audio.play("pick")
 		"beat":
 			audio.play("warn")
-	if not king.active and hazards.direct(dt, seconds, player.pos):
-		audio.play("warn")
+	if not king.active:
+		step_encounters()
+		if encounters.mini_phase < 0 and hazards.direct(dt, seconds, player.pos):
+			audio.play("warn")
+	rules.target_vortex(player, hazards.live)
 	for h in hazards.live:
-		hazards.step(h, dt * rules.scale(h), player.pos, rules.owned.has("repel"))
+		var hazard_dt: float = dt * rules.scale(h)
+		rules.attract(h, hazard_dt, player)
+		hazards.step(h, hazard_dt, player.pos, rules.owned.has("repel"))
 		rules.intercept(h, player, hazards.live)
-		if not player.protected() and Hazards.hits(h, player.pos, Runner.RADIUS):
-			damage(h.kind)
-			if mode == "over":
-				break
+		if Hazards.hits(h, player.pos, Runner.RADIUS):
+			h.grazed = true
+			if not player.protected():
+				damage(h.kind)
+				if mode == "over":
+					break
+		elif seconds >= next_graze and not player.protected() and player.velocity.length() > 65 and h.kind not in ["collapse", "refuge", "gravity"] and not h.get("grazed", false) and Hazards.hits(h, player.pos, Runner.RADIUS + 11):
+			graze(h)
+	if hazards.split_expired():
+		audio.play("split")
 	hazards.live = hazards.live.filter(func(h): return h.age < h.life)
 	art.step(dt)
 	if mode == "play" and seconds + 0.0001 >= next_draft:
+		mastery_draft = is_equal_approx(next_draft, 160.0)
 		next_draft += 20.0
-		offers = Cards.offer(rules.owned, draft_rng, seconds)
+		offers = Cards.MASTERY.duplicate() if mastery_draft else Cards.offer(rules.owned, draft_rng, seconds)
 		if not offers.is_empty():
 			audio.play("draft")
 			set_mode("draft")
+
+func step_encounters() -> void:
+	match encounters.step(seconds, player.pos, hazards):
+		"event":
+			announce(encounters.event_name, 2.2)
+			audio.play("event")
+		"mini_enter":
+			announce("THE RIFT WARDEN", 2.5)
+			audio.set_layer(true, false, true)
+			audio.play("king")
+		"mini_phase":
+			announce("WARDEN  /  FRACTURE", 2.0)
+			audio.play("split")
+		"mini_clear":
+			announce("WARDEN DISMANTLED", 2.1)
+			audio.set_layer(true, false)
+			audio.play("clear")
+			player.grace = maxf(player.grace, 1.1)
+			art.burst(ARENA.get_center(), Rules.CYAN, 210, 38)
+		"beat":
+			audio.play("warn")
+
+func graze(hazard: Dictionary) -> void:
+	hazard.grazed = true
+	near_misses += 1
+	next_graze = seconds + 0.7
+	art.burst(player.pos, Rules.GOLD, 29, 5)
+	audio.play("graze")
+	rules.graze(player)
 
 func damage(kind: String) -> void:
 	if rules.absorb(player):
@@ -178,7 +234,7 @@ func damage(kind: String) -> void:
 		return
 	player.hearts -= 1
 	player.grace = 1.25
-	cause = Hazards.NAMES[kind]
+	cause = Hazards.NAMES.get(kind, Patterns.NAMES.get(kind, "a hazard"))
 	art.burst(player.pos, Color("#ff9b77"), 105, 27)
 	audio.play("hit")
 	if player.hearts <= 0:
@@ -186,6 +242,7 @@ func damage(kind: String) -> void:
 		if was_best:
 			best = seconds
 			save_record()
+			audio.play("clear")
 		set_mode("over")
 
 func choose(id: String) -> void:
@@ -198,11 +255,12 @@ func choose(id: String) -> void:
 			var title: String = link[1]
 			announce(title.to_upper(), 3.4)
 			art.burst(player.pos, Rules.GOLD, 185, 32)
+	art.burst(player.pos, Rules.CYAN, 82, 18)
 	audio.play("clear" if not discoveries.is_empty() else "pick")
 	set_mode("selected")
 
 func redraw_draft() -> void:
-	if not reroll or mode != "draft":
+	if not reroll or mode != "draft" or mastery_draft:
 		return
 	var new_offer := Cards.offer(rules.owned, draft_rng, seconds, offers)
 	if new_offer.size() < 3:

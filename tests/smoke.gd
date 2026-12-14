@@ -3,6 +3,7 @@ extends SceneTree
 const Game = preload("res://main.tscn")
 const Runner = preload("res://game/runner.gd")
 const Hazards = preload("res://game/hazards.gd")
+const Patterns = preload("res://game/patterns.gd")
 const Rules = preload("res://game/rules.gd")
 const Cards = preload("res://game/cards.gd")
 const DT := 1.0 / 60.0
@@ -30,6 +31,7 @@ func verify() -> void:
 	geometry()
 	collision()
 	cards()
+	mastery()
 	integration()
 	records()
 	run.free()
@@ -60,13 +62,13 @@ func movement() -> void:
 
 func geometry() -> void:
 	var field := Hazards.new()
-	for kind in Hazards.COST:
+	for kind in Hazards.COST.keys() + Patterns.COST.keys():
 		var h := field.spawn(kind, Vector2(640, 380), 60)
 		h.age = h.warn - 0.01
 		check(not Hazards.hits(h, h.at, 10), kind + " warning is harmless")
 		h.age = h.warn + 0.03
 		match kind:
-			"cog", "impact":
+			"cog", "impact", "orb", "split", "spiral", "gravity", "beam":
 				check(Hazards.hits(h, h.at, 10), kind + " active centre can hit")
 			"gate":
 				var axis := Hazards.gate_axis(h)
@@ -77,6 +79,15 @@ func geometry() -> void:
 				var edge: float = 0.5 * h.speed
 				check(not Hazards.hits(h, h.at + Vector2.from_angle(h.gap) * edge, 10), "Ring opening is safe")
 				check(Hazards.hits(h, h.at + Vector2.from_angle(h.gap + PI) * edge, 10), "Ring front can hit")
+			"collapse", "refuge":
+				check(not Hazards.hits(h, h.at, 10), kind + " has a safe interior")
+				check(Hazards.hits(h, Vector2(66, 127), 10), kind + " catches the outer edge")
+	var gear := field.spawn("split", Vector2(640, 380), 60)
+	gear.age = gear.life
+	var before := field.live.size()
+	check(field.split_expired() and field.live.size() == before + 3, "Fracture gear releases exactly three orbs")
+	for child in field.live.slice(before):
+		check(not Hazards.hits(child, child.at, 10), "Split orbs have their own warning")
 
 func collision() -> void:
 	run.start(17)
@@ -146,14 +157,48 @@ func cards() -> void:
 		rules.intercept(cog, p, field.live)
 		check(cog.safe > 0, "Reflector makes an intercepted cog harmless")
 		if n == 0:
-			check(field.live.filter(func(h): return h.life == h.age).size() == 2, "Domino caps its chain at two without recursion")
+			check(field.live.filter(func(h): return h.life == h.age).size() == 3, "Domino caps its chain at three without recursion")
 		rules.tick(10.0, 0.0, p)
 	check(p.hearts == 2, "Immortal Guardian heals after three interceptions")
 	rules.tick(10.0, 0.0, p)
 	cog.at = rules.guardian_pos
 	cog.safe = 0.0
 	rules.intercept(cog, p, field.live)
-	check(rules.cooldown.guardian > 0 and cog.safe > 0, "Guardian intercepts within satellite reach")
+	check(rules.cooldown.guardian > 0 and cog.safe > 0 and rules.combos.has("relay_clock"), "Overclock improves Guardian cadence and reach")
+	check(rules.combos.has("afterimage") and rules.combos.has("cascade"), "New mobility and reflection discoveries")
+	rules.take("blackhole", p)
+	field.live.clear()
+	cog = field.spawn("cog", p.pos, 0)
+	cog.at = p.pos + Vector2(130, 0)
+	cog.age = cog.warn
+	rules.target_vortex(p, field.live)
+	check(rules.vortex_left > 0 and rules.combos.has("accretion"), "Black Hole locates a target and pairs with Conversion")
+	var before_conversion := rules.interceptions
+	cog.at = rules.vortex
+	rules.attract(cog, DT, p)
+	check(cog.safe > 0 and rules.captures == 1 and rules.interceptions == before_conversion + 1, "Vortex capture is harmless and feeds Conversion")
+	check(rules.freeze_armed == false, "Standing still does not rearm Frozen Time after the effect expires")
+	p.velocity = Vector2(80, 0)
+	rules.tick(DT, 0.0, p)
+	check(rules.freeze_armed, "Movement rearms Frozen Time")
+
+func mastery() -> void:
+	var rules := Rules.new()
+	var player := Runner.new()
+	var field := Hazards.new()
+	rules.take("rift", player)
+	var near := field.spawn("orb", player.pos, 0)
+	near.at = player.pos + Vector2(32, 0)
+	near.age = near.warn
+	var untouched: Dictionary = near.duplicate()
+	rules.dash_finished(player, [near, untouched])
+	check(near.safe > 0 and untouched.safe == 0, "Rift Wake breaks one nearby moving hazard")
+	rules.take("aegis", player)
+	rules.graze(player)
+	check(rules.absorb(player) and not rules.absorb(player), "Aegis consumes a single near-miss shield")
+	rules.take("tempo", player)
+	rules.graze(player)
+	check(rules.zone_left == 0.75 and rules.zone_scale == 0, "Stolen Tempo converts a near miss to a local freeze")
 
 func integration() -> void:
 	run.start(88)
@@ -179,6 +224,8 @@ func integration() -> void:
 			run.simulate(DT, Vector2.from_angle(frame * 0.011).normalized(), frame % 173 == 0)
 			if run.mode == "draft":
 				var frozen: float = run.seconds
+				if absf(frozen - 160.0) < DT:
+					check(run.mastery_draft and run.offers == Cards.MASTERY, "160-second mastery draft offers three distinct specializations")
 				var unique := {}
 				for id in run.offers:
 					unique[id] = true
@@ -205,7 +252,8 @@ func integration() -> void:
 					hit_count += 1
 			observed_max = maxi(observed_max, run.hazards.live.size())
 		check(phases.size() == 3 and run.king.survived == 2, "All Clockwork King phases and repeat encounters complete")
-		check(encountered.size() == 4 and observed_max < 23 and draft_count == 12, "Director varies hazards, caps density and exhausts the card pool")
+		check(encountered.size() == Hazards.COST.size() + Patterns.COST.size() and observed_max < 27 and draft_count == Cards.DATA.size() - Cards.MASTERY.size() + 1, "Director varies hazards, caps density and exhausts the card pool")
+		check(run.encounters.mini_clears == 2, "Both scripted Warden encounters complete")
 		print("Seed %d · %s · %d drafts · %d boss clears · peak %d hazards · %d unprotected-contact frames" % [seed_value, run.clock(run.seconds), draft_count, run.king.survived, observed_max, hit_count])
 	run.start(11)
 	while run.mode == "play":

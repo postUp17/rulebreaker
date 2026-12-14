@@ -1,7 +1,16 @@
 extends SceneTree
 
 const GAME = preload("res://main.tscn")
+const Patterns = preload("res://game/patterns.gd")
 const H = preload("res://game/hazards.gd")
+class HazardsPrediction:
+	static func advance(predicted: Dictionary, t: float) -> void:
+		if predicted.kind == "spiral" and predicted.age >= predicted.warn and predicted.safe == 0:
+			var movement: float = predicted.age - predicted.warn
+			predicted.at = H.ARENA.get_center() + Vector2.from_angle(predicted.angle + movement * 1.22) * (52 + movement * 119)
+		elif predicted.has("vel"):
+			predicted.at += predicted.vel * minf(t, maxf(0, predicted.age - predicted.warn))
+
 var run
 var heading := Vector2.ZERO
 var steps := 0
@@ -36,8 +45,11 @@ func plan() -> Array:
 				for hazard in run.hazards.live:
 					var predicted: Dictionary = hazard.duplicate()
 					predicted.age += t
-					if predicted.kind == "cog":
-						predicted.at += hazard.vel * minf(t, maxf(0, predicted.age - predicted.warn))
+					if predicted.kind in Patterns.MOBILE:
+						HazardsPrediction.advance(predicted, t)
+					if predicted.kind in ["collapse", "refuge"] and predicted.age < predicted.warn:
+						var destination: Vector2 = predicted.at if predicted.kind == "collapse" else Patterns.refuge_at(predicted)
+						score -= maxf(0, point.distance_to(destination) - predicted.radius + 28) * 0.08
 					if H.hits(predicted, point, 12):
 						score -= 35.0 + 48.0 * (0.75 - t)
 					elif H.hits(predicted, point, 29):
@@ -81,7 +93,32 @@ func play() -> void:
 		successes += int(run.seconds >= 180)
 		print("Pilot seed %d: %s, %d hearts, %d boss clears, %d dashes" % [seed_value, run.clock(run.seconds), run.player.hearts, run.king.survived, run.player.dashes])
 	print("Pilot clears: ", successes, "/6")
+	var outer_clears := 0
+	var idle_clears := 0
+	for seed_value in [11, 19, 54, 419, 829, 2910]:
+		outer_clears += int(strategy(seed_value, true) >= 180.0)
+		idle_clears += int(strategy(seed_value, false) >= 180.0)
+	print("Outer-loop clears: ", outer_clears, "/6 · Frozen Time idle clears: ", idle_clears, "/6")
 	run.free()
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(save_path)
-	quit(int(successes < 5))
+	quit(int(successes < 5 or outer_clears > 0 or idle_clears > 0))
+
+func strategy(seed_value: int, outer: bool) -> float:
+	run.start(seed_value)
+	if not outer:
+		run.rules.take("frozen", run.player)
+	var route := [Vector2(106, 153), Vector2(1175, 153), Vector2(1175, 621), Vector2(106, 621)]
+	var waypoint := 0
+	while run.seconds < 180 and run.mode != "over":
+		var direction := Vector2.ZERO
+		if outer:
+			if run.player.pos.distance_to(route[waypoint]) < 18:
+				waypoint = (waypoint + 1) % route.size()
+			direction = run.player.pos.direction_to(route[waypoint])
+		run.simulate(1.0 / 60.0, direction, false)
+		if run.mode == "draft":
+			run.choose(run.offers[0])
+			run.set_mode("play")
+	print("Baseline %s %d: %s" % ["outer" if outer else "idle", seed_value, run.clock(run.seconds)])
+	return run.seconds

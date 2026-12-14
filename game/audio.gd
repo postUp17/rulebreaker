@@ -3,13 +3,15 @@ extends Node
 var clips: Dictionary = {}
 var score: AudioStreamPlayer
 var king_score: AudioStreamPlayer
+var warden_score: AudioStreamPlayer
 var muted := false
 
 func _ready() -> void:
-	for key in ["dash", "warn", "hit", "draft", "pick", "rule", "king", "clear"]:
+	for key in ["dash", "warn", "hit", "draft", "pick", "rule", "king", "clear", "graze", "split", "event"]:
 		clips[key] = load("res://art/audio/" + key + ".wav")
 	score = music("orbit")
 	king_score = music("escapement")
+	warden_score = music("fracture")
 
 func music(name: String) -> AudioStreamPlayer:
 	var voice := AudioStreamPlayer.new()
@@ -21,22 +23,20 @@ func music(name: String) -> AudioStreamPlayer:
 	voice.volume_db = -14.0
 	return voice
 
-func set_layer(playing: bool, is_boss: bool) -> void:
-	if not playing:
-		score.stop()
-		king_score.stop()
-		return
-	var desired := king_score if is_boss else score
-	var other := score if is_boss else king_score
-	other.stop()
-	if not desired.playing:
-		desired.volume_db = -80.0 if muted else -14.0
-		desired.play()
+func set_layer(playing: bool, is_boss: bool, is_mini := false) -> void:
+	var desired := king_score if is_boss else (warden_score if is_mini else score)
+	for voice in [score, warden_score, king_score]:
+		if voice == desired and playing:
+			if not voice.playing:
+				voice.volume_db = -80.0 if muted else -14.0
+				voice.play()
+		else:
+			voice.stop()
 
 func _process(dt: float) -> void:
 	var target := -80.0 if muted else -14.0
-	score.volume_db = move_toward(score.volume_db, target, dt * 90)
-	king_score.volume_db = move_toward(king_score.volume_db, target, dt * 90)
+	for voice in [score, warden_score, king_score]:
+		voice.volume_db = move_toward(voice.volume_db, target, dt * 90)
 
 func play(key: String) -> void:
 	if muted:

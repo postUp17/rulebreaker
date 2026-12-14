@@ -26,12 +26,15 @@ cue('pick',.52,[329.63,493.88,659.25],30)
 cue('rule',.43,[587.33,880],-12)
 cue('king',1.75,[65.4,97.99,130.8],-12,.12)
 cue('clear',1.25,[261.63,329.63,392,523.25],22)
+cue('graze',.16,[790,1185],-97,.015)
+cue('split',.46,[152,239,383],-129,.21)
+cue('event',1.0,[99,147,222,333],64,.09)
 def music(name,bpm,hard):
     beat=60/bpm
     n=round(beat*32*S)
     track=[0.0]*n
     rng=random.Random(51)
-    roots=([36,32,34,31] if hard else [38,34,41,36])
+    roots=([43,38,42,35] if name == "fracture" else ([36,32,34,31] if hard else [38,34,41,36]))
     def hz(m): return 440*2**((m-69)/12)
     def add(start,length,formula):
         for i in range(int(length*S)):
@@ -54,3 +57,4 @@ def music(name,bpm,hard):
     write(name,track)
 music('orbit',111,False)
 music('escapement',139,True)
+music("fracture",126,True)

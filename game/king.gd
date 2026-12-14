@@ -1,6 +1,6 @@
 extends RefCounted
 
-const FIRST := 126.0
+const FIRST := 120.0
 const DURATION := 39.0
 const NAMES = ["THE PENDULUM", "THE ESCAPEMENT", "THE FINAL CHIME"]
 
@@ -44,14 +44,17 @@ func step(dt: float, seconds: float, target: Vector2, hazards: RefCounted) -> St
 		return ""
 	match current:
 		0:
-			hazards.spawn("gate", target, seconds, (beat * 3 + survived) % 4, true)
-			next += 3.8
+			if beat % 2 == 0:
+				hazards.spawn("beam", target, seconds, beat / 2, true)
+			else:
+				hazards.spawn("gate", target, seconds, (beat * 3 + survived) % 4, true)
+			next += 4.9
 		1:
 			var angle := beat * 1.4
 			for offset in [-1, 0, 1]:
 				hazards.spawn("impact", target + Vector2.from_angle(angle) * 106 * offset, seconds, 0, true)
 			if beat % 2 == 0:
-				hazards.spawn("cog", target, seconds, 0, true)
+				hazards.spawn("split", target, seconds, beat, true)
 			next += 2.65
 		2:
 			if beat % 2 == 0:

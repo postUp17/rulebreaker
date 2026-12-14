@@ -1,22 +1,31 @@
 extends RefCounted
 
 # Stable IDs index immutable offer metadata. Each rule can be drafted once.
+const MASTERY = ["rift", "aegis", "tempo"]
 const DATA = {
 	"double": ["Double Dash", "COMMON", "Store two dash charges. Each takes 2 seconds to refill.", "mobility"],
 	"momentum": ["Momentum", "COMMON", "Keep moving for 2 seconds to build up to 30% more speed. Stop to reset.", "mobility"],
-	"trail": ["Ghost Trail", "COMMON", "Dashes leave a trail for 2 seconds. Cogs crossing it move at 35% speed.", "mobility"],
-	"reflect": ["Reflector", "RARE", "Every 9 seconds, deflect the first cog that comes within range.", "guard"],
+	"trail": ["Ghost Trail", "COMMON", "Dashes leave a 2.8-second trail that slows moving hazards to 20% speed.", "mobility"],
+	"reflect": ["Reflector", "RARE", "Deflect an approaching moving hazard. Recharges in 7.5 seconds.", "guard"],
 	"bubble": ["Bubble Wrap", "COMMON", "Absorb one hit from any hazard. The bubble reforms in 15 seconds.", "guard"],
-	"guardian": ["Guardian", "RARE", "An orbiting satellite deflects cogs it touches, at most once every 3 seconds.", "guard"],
-	"frozen": ["Frozen Time", "COMMON", "Stand still for 0.6 seconds to slow nearby cogs and impacts for 1.6 seconds. Recharges in 8 seconds.", "time"],
-	"clock": ["Clockbreaker", "RARE", "Every fifth dash freezes nearby cogs and impacts for 1 second.", "time"],
-	"repel": ["Repulsion", "COMMON", "Moving cogs curve away from you within 95 pixels.", "reality"],
-	"conversion": ["Conversion", "EPIC", "Every 5 cog interceptions restores a heart. Requires Reflector or Guardian.", "reality"],
-	"domino": ["Domino Effect", "EPIC", "A deflected cog shatters up to 2 nearby hostile cogs. Recharges in 4 seconds.", "reality"],
+	"guardian": ["Guardian", "RARE", "An orbiting satellite deflects moving hazards. Recharges in 3 seconds.", "guard"],
+	"frozen": ["Frozen Time", "COMMON", "Hold still for 0.6 seconds to slow nearby moving hazards and impacts for 1.6 seconds. Recharges in 8 seconds.", "time"],
+	"clock": ["Clockbreaker", "RARE", "Every fifth dash freezes nearby moving hazards and impacts for 1 second.", "time"],
+	"repel": ["Repulsion", "COMMON", "Moving hazards curve away from you within 95 pixels. Near misses recharge 0.35 seconds of dash.", "reality"],
+	"conversion": ["Conversion", "EPIC", "Every 5 interceptions or vortex captures restores a heart.", "reality"],
+	"domino": ["Domino Effect", "EPIC", "A deflection shatters up to 3 nearby moving hazards. Recharges in 4 seconds.", "reality"],
+	"blackhole": ["Black Hole", "RARE", "A vortex pulls nearby balls and gears for 3 seconds and can swallow 2. Recharges in 11 seconds.", "reality"],
+	"rift": ["Rift Wake", "MASTERY", "Each dash ends with a pulse that breaks one nearby moving hazard. Fracture gears resist it.", "mobility"],
+	"aegis": ["Prism Aegis", "MASTERY", "A near miss earns a shield that absorbs your next hit. Recharges 9 seconds after earning a shield.", "guard"],
+	"tempo": ["Stolen Tempo", "MASTERY", "A near miss freezes nearby moving hazards for 0.75 seconds. Recharges in 4.5 seconds.", "time"],
 	"overclock": ["Overclock", "EPIC", "Automatic rule cooldowns recover 40% faster. Dash recharge keeps its own rhythm.", "time"],
 }
 
 const LINKS = [
+	["afterimage", "Frozen Afterimage", ["trail", "frozen"], "Dash trails last 3.4 seconds and slow hazards to 8% speed."],
+	["accretion", "Accretion Engine", ["blackhole", "conversion"], "Each vortex capture feeds Conversion."],
+	["relay_clock", "Clockwork Satellite", ["guardian", "overclock"], "Guardian recharges 40% faster and reaches farther."],
+	["cascade", "Mirror Cascade", ["reflect", "domino"], "Reflector can link 3 nearby hazards into an arc of bursts."],
 	["relay", "Shield Relay", ["guardian", "conversion"], "Guardian feeds Conversion with each interception."],
 	["corridor", "Still Corridor", ["trail", "clock"], "Each fifth dash leaves a frozen trail for 2 seconds."],
 	["immortal", "The Immortal Guardian", ["reflect", "guardian", "conversion"], "Conversion restores a heart every 3 interceptions."],
@@ -25,9 +34,11 @@ const LINKS = [
 static func offer(owned: Dictionary, rng: RandomNumberGenerator, seconds: float, exclude: Array = []) -> Array:
 	var candidates: Array = []
 	for id in DATA:
-		if owned.has(id) or exclude.has(id):
+		if id in MASTERY or owned.has(id) or exclude.has(id):
 			continue
-		if id in ["conversion", "domino"] and not (owned.has("reflect") or owned.has("guardian")):
+		if id == "domino" and not (owned.has("reflect") or owned.has("guardian")):
+			continue
+		if id == "conversion" and not (owned.has("reflect") or owned.has("guardian") or owned.has("blackhole")):
 			continue
 		candidates.append(id)
 	var result: Array = []
@@ -65,8 +76,6 @@ static func discover(owned: Dictionary) -> Array:
 	return found
 
 static func hint(id: String, owned: Dictionary) -> String:
-	if id == "domino":
-		return "Reflector and Guardian can trigger this."
 	for link in LINKS:
 		if id not in link[2]:
 			continue

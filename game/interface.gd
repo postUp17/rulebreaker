@@ -49,7 +49,7 @@ func rebuild() -> void:
 				hit.mouse_exited.connect(func(): hovered = "")
 				hit.focus_entered.connect(func(): hovered = id)
 				hit.focus_exited.connect(func(): hovered = "")
-			if run.reroll:
+			if run.reroll and not run.mastery_draft:
 				action("Reroll · 1 left", Vector2(542, 627), Vector2(196, 44), run.redraw_draft)
 		"selected":
 			action("Resume survival", Vector2(512, 527), Vector2(256, 58), func(): run.set_mode("play"), true)
@@ -185,7 +185,7 @@ func hud() -> void:
 	label("SURVIVAL", Vector2(640, 22), 11, GOLD, mono, true)
 	label(run.clock(run.seconds), Vector2(640, 58), 30, IVORY, mono, true)
 	label("BEST   " + run.clock(run.best), Vector2(800, 48), 14, DIM, mono)
-	if run.rules.owned.size() == Cards.DATA.size():
+	if run.rules.owned.size() == Cards.DATA.size() - Cards.MASTERY.size() + 1:
 		label("BUILD COMPLETE", Vector2(981, 47), 14, GOLD, mono)
 	else:
 		label("NEXT RULE  %02ds" % maxi(0, ceili(run.next_draft - run.seconds)), Vector2(981, 33), 14, IVORY, mono)
@@ -197,17 +197,21 @@ func hud() -> void:
 		label("THE CLOCKWORK KING   /   " + str(phase + 1), Vector2(640, 118), 12, GOLD, mono, true)
 		label(run.king.NAMES[phase], Vector2(640, 136), 11, DIM, mono, true)
 		meter(Vector2(493, 145), 294, 1.0 - run.king.elapsed / run.king.DURATION, Color("#f19268"))
-	if run.banner_left > 0:
+	elif run.encounters.mini_phase >= 0:
+		panel(Rect2(488, 98, 304, 52), Color("#0c252ff0"), CYAN)
+		label("THE RIFT WARDEN  /  " + str(run.encounters.mini_phase + 1), Vector2(640, 122), 13, CYAN, mono, true)
+		meter(Vector2(501, 140), 278, 1.0 - (run.seconds - run.encounters.mini_start) / run.encounters.MINI_LENGTH, CYAN)
+	elif not run.encounters.event_name.is_empty():
+		label(run.encounters.event_name, Vector2(640, 105), 12, Color("#cab0ff"), mono, true)
+	if run.banner_left > 0 and run.mode == "play":
 		label(run.banner, Vector2(640, 209), 32, GOLD, serif, true)
 		draw_line(Vector2(566, 224), Vector2(714, 224), GOLD, 1, true)
 	draw_rect(Rect2(0, 675, 1280, 45), Color("#090f19f5"))
 	draw_line(Vector2(54, 675), Vector2(1226, 675), Color("#997850"), 1, true)
 	if run.rules.owned.is_empty():
 		var guide := "WASD / ARROWS  Move       SPACE  Dash through danger"
-		if run.seconds >= 13.5:
-			guide = "Follow the opening or dash through the solid edge."
-		elif run.seconds > 5.5:
-			guide = "Dashed lines warn. Solid edges hurt."
+		if run.seconds > 1.4:
+			guide = "Dashed lines warn. Space dashes through active hazards."
 		label(guide, Vector2(57, 702), 14, DIM, mono)
 	else:
 		var x := 57.0
@@ -224,6 +228,8 @@ func card_color(id: String) -> Color:
 			return CYAN
 		"EPIC":
 			return Color("#d0b6ff")
+		"MASTERY":
+			return Color("#f3b2d7")
 	return GOLD
 
 func icon(id: String, at: Vector2, radius: float, tint: Color, ornate := true) -> void:
@@ -240,7 +246,7 @@ func icon(id: String, at: Vector2, radius: float, tint: Color, ornate := true) -
 			var point := Vector2.from_angle(i * TAU / 4) * 68
 			draw_colored_polygon(PackedVector2Array([point + Vector2.UP * 4, point + Vector2.RIGHT * 4, point + Vector2.DOWN * 4, point + Vector2.LEFT * 4]), tint)
 	match id:
-		"double", "momentum", "trail":
+		"double", "momentum", "trail", "rift":
 			var count := 2 if id == "double" else 3
 			for i in count:
 				var x := (i - (count - 1) / 2.0) * 18
@@ -248,7 +254,7 @@ func icon(id: String, at: Vector2, radius: float, tint: Color, ornate := true) -
 				var b := Vector2(x + 8, 0)
 				var c := Vector2(x - 14, 26 - i * 2)
 				draw_polyline(PackedVector2Array([a, b, c]), Color(tint, 0.29 + 0.69 * (i + 1) / count), 7, true)
-		"reflect", "bubble", "guardian":
+		"reflect", "bubble", "guardian", "aegis":
 			if id == "bubble":
 				draw_circle(Vector2.ZERO, 31, tint, false, 4, true)
 				draw_arc(Vector2.ZERO, 22, 3.4, 4.9, 20, tint, 4, true)
@@ -259,7 +265,7 @@ func icon(id: String, at: Vector2, radius: float, tint: Color, ornate := true) -
 				if id == "guardian":
 					draw_line(Vector2(-36,14), Vector2(36,-14), tint, 4, true)
 					draw_circle(Vector2(33,-14), 9, tint, true, -1, true)
-		"clock", "frozen", "overclock":
+		"clock", "frozen", "overclock", "tempo":
 			draw_arc(Vector2.ZERO, 31, -2.7, 2.85, 60, tint, 4, true)
 			for i in 8:
 				var d := Vector2.from_angle(i * TAU / 8)
@@ -285,8 +291,8 @@ func veil() -> void:
 func draft() -> void:
 	veil()
 	label("THE ARENA IS PAUSED", Vector2(640, 101), 13, GOLD, mono, true)
-	label("Rewrite a rule", Vector2(640, 159), 57, IVORY, serif, true)
-	label("Choose one rule for the rest of this run.", Vector2(640, 187), 16, DIM, sans, true)
+	label("Choose a mastery" if run.mastery_draft else "Rewrite a rule", Vector2(640, 159), 57, IVORY, serif, true)
+	label("One specialization for the rest of this run." if run.mastery_draft else "Choose one rule for the rest of this run.", Vector2(640, 187), 16, DIM, sans, true)
 	for i in run.offers.size():
 		var id: String = run.offers[i]
 		var rect := card_rect(i)
@@ -305,7 +311,7 @@ func draft() -> void:
 		if not hint.is_empty():
 			wrap_text(hint, Vector2(x, y + 329), rect.size.x - 54, 13, CYAN)
 		label(str(i + 1), rect.position + Vector2(257, 369), 12, DIM, mono)
-	if not run.reroll:
+	if not run.reroll and not run.mastery_draft:
 		label("Reroll used", Vector2(640, 655), 14, DIM, sans, true)
 
 func selection() -> void:
@@ -350,11 +356,12 @@ func summary(pause: bool) -> void:
 	if not inspected.is_empty():
 		wrap_text(Cards.DATA[inspected][2], Vector2(291, 503), 692, 16, card_color(inspected))
 		return
-	var status := "%d bosses survived   /   %d dashes   /   %d bubble saves" % [run.king.survived, run.player.dashes, run.rules.protected_hits]
+	var status := "%d bosses   /   %d dashes   /   %d near misses" % [run.king.survived + run.encounters.mini_clears, run.player.dashes, run.near_misses]
 	label(status, Vector2(291, 499), 14, DIM, mono)
 	if not run.rules.combos.is_empty():
 		var discoveries := PackedStringArray()
 		for link in Cards.LINKS:
 			if link[0] in run.rules.combos:
 				discoveries.append(link[1])
-		label("DISCOVERED  " + "  /  ".join(discoveries), Vector2(291, 529), 13, GOLD, mono)
+		var latest := discoveries.slice(maxi(0, discoveries.size() - 3))
+		label("DISCOVERED  " + "  /  ".join(latest), Vector2(291, 529), 13, GOLD, mono)
