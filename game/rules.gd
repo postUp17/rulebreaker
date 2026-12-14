@@ -71,7 +71,7 @@ func scale(h: Dictionary) -> float:
 	return result
 
 func intercept(h: Dictionary, player: RefCounted, live: Array) -> void:
-	if h.kind != "cog" or h.age < h.warn or h.safe > 0:
+	if h.kind != "cog" or h.age < h.warn or h.age >= h.life or h.safe > 0:
 		return
 	var source := ""
 	if ready("guardian") and guardian_pos.distance_to(h.at) < h.radius + 13:
@@ -89,7 +89,7 @@ func intercept(h: Dictionary, player: RefCounted, live: Array) -> void:
 	if ready("domino"):
 		var targets := 0
 		for other in live:
-			if other.kind == "cog" and other.safe <= 0 and other.age >= other.warn and other.at.distance_to(h.at) < 158:
+			if other.kind == "cog" and other.safe <= 0 and other.age >= other.warn and other.age < other.life and other.at.distance_to(h.at) < 158:
 				other.life = other.age
 				activation.emit("", other.at, GOLD, 45.0)
 				targets += 1

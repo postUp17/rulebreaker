@@ -4,7 +4,6 @@ var clips: Dictionary = {}
 var score: AudioStreamPlayer
 var king_score: AudioStreamPlayer
 var muted := false
-var boss := false
 
 func _ready() -> void:
 	for key in ["dash", "warn", "hit", "draft", "pick", "rule", "king", "clear"]:
@@ -31,8 +30,8 @@ func set_layer(playing: bool, is_boss: bool) -> void:
 	var other := score if is_boss else king_score
 	other.stop()
 	if not desired.playing:
+		desired.volume_db = -80.0 if muted else -14.0
 		desired.play()
-	boss = is_boss
 
 func _process(dt: float) -> void:
 	var target := -80.0 if muted else -14.0

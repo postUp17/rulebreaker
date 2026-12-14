@@ -1,0 +1,232 @@
+extends Node2D
+
+const Runner = preload("res://game/runner.gd")
+const Hazards = preload("res://game/hazards.gd")
+const Rules = preload("res://game/rules.gd")
+const Cards = preload("res://game/cards.gd")
+const King = preload("res://game/king.gd")
+const Audio = preload("res://game/audio.gd")
+const Art = preload("res://game/stage.gd")
+const Interface = preload("res://game/interface.gd")
+const ARENA = Hazards.ARENA
+var save_path := "user://records_v1.cfg"
+
+var player = Runner.new()
+var hazards = Hazards.new()
+var rules = Rules.new()
+var king = King.new()
+var audio = Audio.new()
+var art = Art.new()
+var ui = Interface.new()
+var draft_rng := RandomNumberGenerator.new()
+var seed_value := 0
+var mode := "menu"
+var seconds := 0.0
+var next_draft := 20.0
+var offers: Array = []
+var reroll := true
+var best := 0.0
+var was_best := false
+var cause := ""
+var banner := ""
+var banner_left := 0.0
+var pending_dash := false
+var last_dash := false
+var selected := ""
+var sound := true
+
+func _ready() -> void:
+	var config := ConfigFile.new()
+	if config.load(save_path) == OK:
+		best = float(config.get_value("records", "best", 0.0))
+		sound = bool(config.get_value("settings", "sound", true))
+	add_child(audio)
+	audio.muted = not sound
+	art.run = self
+	add_child(art)
+	ui.run = self
+	add_child(ui)
+	ui.rebuild()
+
+func start(explicit_seed: int = 0) -> void:
+	seed_value = explicit_seed if explicit_seed != 0 else randi()
+	player = Runner.new()
+	hazards = Hazards.new()
+	king = King.new()
+	rules = Rules.new()
+	rules.activation.connect(_rule_effect)
+	hazards.rng.seed = seed_value
+	draft_rng.seed = seed_value ^ 91324
+	seconds = 0.0
+	next_draft = 20.0
+	offers.clear()
+	selected = ""
+	reroll = true
+	was_best = false
+	cause = ""
+	banner_left = 0
+	pending_dash = false
+	last_dash = false
+	art.reset()
+	set_mode("play")
+
+func set_mode(value: String) -> void:
+	mode = value
+	pending_dash = false
+	if mode == "play":
+		player.grace = maxf(player.grace, 0.48)
+	audio.set_layer(mode in ["play", "pause", "draft", "selected"], king.active)
+	ui.rebuild()
+
+func save_record() -> void:
+	var config := ConfigFile.new()
+	config.set_value("records", "best", best)
+	config.set_value("settings", "sound", sound)
+	if config.save(save_path + ".tmp") == OK:
+		DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
+
+func toggle_sound() -> void:
+	sound = not sound
+	audio.muted = not sound
+	save_record()
+	ui.rebuild()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play":
+		set_mode("pause")
+
+func _input(event: InputEvent) -> void:
+	if event is not InputEventKey or not event.pressed or event.echo:
+		return
+	if event.physical_keycode == KEY_ESCAPE:
+		if mode == "play":
+			set_mode("pause")
+		elif mode == "pause":
+			set_mode("play")
+		get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_SPACE and mode == "play":
+		pending_dash = true
+		get_viewport().set_input_as_handled()
+	elif mode == "draft" and event.physical_keycode in [KEY_1, KEY_2, KEY_3]:
+		var slot: int = event.physical_keycode - KEY_1
+		if slot < offers.size():
+			choose(offers[slot])
+
+func _physics_process(dt: float) -> void:
+	if mode != "play":
+		return
+	var axis := Vector2(
+		int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
+		int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
+	)
+	var dash := pending_dash
+	pending_dash = false
+	simulate(dt, axis.normalized(), dash)
+
+func simulate(dt: float, direction: Vector2, dash: bool) -> void:
+	if mode != "play":
+		return
+	seconds += dt
+	banner_left = maxf(0, banner_left - dt)
+	if player.step(dt, direction, dash, ARENA, rules.owned.has("momentum")):
+		rules.trail_start = player.pos - player.velocity * dt
+		audio.play("dash")
+		art.burst(rules.trail_start, Rules.CYAN, 38, 9)
+	var dashing: bool = player.dash_active
+	if last_dash and not dashing:
+		rules.dash_finished(player)
+	last_dash = dashing
+	rules.tick(dt, seconds, player)
+	match king.step(dt, seconds, player.pos, hazards):
+		"enter":
+			announce("THE CLOCKWORK KING", 3.3)
+			audio.set_layer(true, true)
+			audio.play("king")
+		"clear":
+			announce("THE KING HAS FALLEN", 3.0)
+			audio.set_layer(true, false)
+			audio.play("clear")
+			player.grace = maxf(player.grace, 1.2)
+			art.burst(ARENA.get_center(), Rules.GOLD, 238, 42)
+		"phase":
+			announce(king.NAMES[king.phase()], 1.9)
+			art.burst(ARENA.get_center(), Rules.GOLD, 148, 24)
+			audio.play("pick")
+		"beat":
+			audio.play("warn")
+	if not king.active and hazards.direct(dt, seconds, player.pos):
+		audio.play("warn")
+	for h in hazards.live:
+		hazards.step(h, dt * rules.scale(h), player.pos, rules.owned.has("repel"))
+		rules.intercept(h, player, hazards.live)
+		if not player.protected() and Hazards.hits(h, player.pos, Runner.RADIUS):
+			damage(h.kind)
+			if mode == "over":
+				break
+	hazards.live = hazards.live.filter(func(h): return h.age < h.life)
+	art.step(dt)
+	if mode == "play" and seconds + 0.0001 >= next_draft:
+		next_draft += 20.0
+		offers = Cards.offer(rules.owned, draft_rng, seconds)
+		if not offers.is_empty():
+			audio.play("draft")
+			set_mode("draft")
+
+func damage(kind: String) -> void:
+	if rules.absorb(player):
+		player.grace = 0.8
+		return
+	player.hearts -= 1
+	player.grace = 1.25
+	cause = Hazards.NAMES[kind]
+	art.burst(player.pos, Color("#ff9b77"), 105, 27)
+	audio.play("hit")
+	if player.hearts <= 0:
+		was_best = seconds > best
+		if was_best:
+			best = seconds
+			save_record()
+		set_mode("over")
+
+func choose(id: String) -> void:
+	if mode != "draft" or id not in offers:
+		return
+	selected = id
+	var discoveries := rules.take(id, player)
+	for link in Cards.LINKS:
+		if link[0] in discoveries:
+			var title: String = link[1]
+			announce(title.to_upper(), 3.4)
+			art.burst(player.pos, Rules.GOLD, 185, 32)
+	audio.play("clear" if not discoveries.is_empty() else "pick")
+	set_mode("selected")
+
+func redraw_draft() -> void:
+	if not reroll or mode != "draft":
+		return
+	var new_offer := Cards.offer(rules.owned, draft_rng, seconds, offers)
+	if new_offer.size() < 3:
+		var current := Cards.offer(rules.owned, draft_rng, seconds)
+		for id in current:
+			if not new_offer.has(id):
+				new_offer.append(id)
+			if new_offer.size() == 3:
+				break
+	offers = new_offer
+	reroll = false
+	audio.play("draft")
+	ui.rebuild()
+
+func announce(title: String, duration: float) -> void:
+	banner = title
+	banner_left = duration
+
+func _rule_effect(title: String, at: Vector2, color: Color, radius: float) -> void:
+	art.burst(at, color, radius, 13)
+	if not title.is_empty():
+		art.tag(title, at, color)
+		audio.play("rule")
+
+static func clock(value: float) -> String:
+	var time := floori(value + 0.0001)
+	return "%02d:%02d" % [time / 60, time % 60]

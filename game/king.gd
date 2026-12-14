@@ -7,6 +7,7 @@ const NAMES = ["THE PENDULUM", "THE ESCAPEMENT", "THE FINAL CHIME"]
 var starts := FIRST
 var elapsed := 0.0
 var beat := 0
+var last_phase := 0
 var next := 0.0
 var active := false
 var survived := 0
@@ -19,6 +20,7 @@ func step(dt: float, seconds: float, target: Vector2, hazards: RefCounted) -> St
 		active = true
 		elapsed = 0.0
 		beat = 0
+		last_phase = 0
 		next = 2.4
 		hazards.live.clear()
 		return "enter"
@@ -32,13 +34,18 @@ func step(dt: float, seconds: float, target: Vector2, hazards: RefCounted) -> St
 		hazards.live.clear()
 		hazards.next = 3.0
 		return "clear"
+	var current := phase()
+	if current != last_phase:
+		last_phase = current
+		beat = 0
+		next = elapsed + 0.55
+		return "phase"
 	if elapsed < next:
 		return ""
-	var current := phase()
 	match current:
 		0:
-			hazards.spawn("gate", target, seconds, beat % 4, true)
-			next += 4.9
+			hazards.spawn("gate", target, seconds, (beat * 3 + survived) % 4, true)
+			next += 3.8
 		1:
 			var angle := beat * 1.4
 			for offset in [-1, 0, 1]:
@@ -49,8 +56,10 @@ func step(dt: float, seconds: float, target: Vector2, hazards: RefCounted) -> St
 		2:
 			if beat % 2 == 0:
 				hazards.spawn("ring", target, seconds, 0, true)
+				var offset := Vector2.from_angle(beat * 0.85 + elapsed) * 100
+				hazards.spawn("impact", target + offset, seconds, 0, true)
 			else:
-				hazards.spawn("gate", target, seconds, beat % 4, true)
-			next += 3.7
+				hazards.spawn("gate", target, seconds, (beat + survived) % 4, true)
+			next += 3.15
 	beat += 1
 	return "beat"

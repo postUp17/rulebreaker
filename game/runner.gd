@@ -10,6 +10,7 @@ var pos := Vector2(640, 395)
 var velocity := Vector2.ZERO
 var facing := Vector2.RIGHT
 var dash_left := 0.0
+var dash_active := false
 var recharge := 0.0
 var charges := 1
 var max_charges := 1
@@ -35,8 +36,8 @@ func step(dt: float, direction: Vector2, dash: bool, arena: Rect2, momentum: boo
 		charges -= 1
 		dash_left = DASH_TIME
 		dashes += 1
-	var was_dashing := dash_left > 0
-	if was_dashing:
+	dash_active = dash_left > 0
+	if dash_active:
 		velocity = facing * DASH_SPEED
 		dash_left = maxf(0, dash_left - dt)
 	else:
@@ -51,4 +52,4 @@ func step(dt: float, direction: Vector2, dash: bool, arena: Rect2, momentum: boo
 	return started
 
 func protected() -> bool:
-	return dash_left > 0 or grace > 0
+	return dash_active or grace > 0

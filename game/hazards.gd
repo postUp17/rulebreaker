@@ -6,6 +6,7 @@ const ARENA := Rect2(54, 112, 1172, 550)
 
 var live: Array[Dictionary] = []
 var next := 0.5
+var opening := 0
 var rng := RandomNumberGenerator.new()
 
 func spawn(kind: String, target: Vector2, seconds: float, variant := 0, boss := false) -> Dictionary:
@@ -42,6 +43,14 @@ func direct(dt: float, seconds: float, target: Vector2) -> bool:
 	if next > 0:
 		return false
 	next = maxf(1.22, 2.15 - seconds / 250)
+	# Stage each warning language before the director starts mixing them.
+	if opening < 6:
+		const OPENING = ["cog", "cog", "impact", "cog", "ring", "gate"]
+		const BEATS = [2.1, 2.8, 2.5, 3.3, 4.4, 3.0]
+		spawn(OPENING[opening], target, seconds, rng.randi_range(0, 3))
+		next = BEATS[opening]
+		opening += 1
+		return true
 	var budget := mini(19, 4 + floori(seconds / 14))
 	var spent := 0
 	var heavy := false
@@ -50,17 +59,10 @@ func direct(dt: float, seconds: float, target: Vector2) -> bool:
 			spent += COST[h.kind]
 			heavy = heavy or h.kind in ["ring", "gate"]
 	var options: Array[String] = ["cog", "cog"]
-	if seconds >= 5:
-		options.append_array(["impact", "impact"])
-	if seconds >= 12 and not heavy:
-		options.append("ring")
-	if seconds >= 26 and not heavy:
-		options.append_array(["gate", "gate"])
+	options.append_array(["impact", "impact"])
+	if not heavy:
+		options.append_array(["ring", "gate"])
 	var kind := options[rng.randi_range(0, options.size() - 1)]
-	if seconds < 7:
-		kind = "impact" if seconds >= 5 else "cog"
-	elif seconds >= 12 and seconds < 15 and not heavy:
-		kind = "ring"
 	if spent + COST[kind] > budget:
 		return false
 	var position := target
@@ -89,7 +91,7 @@ func step(h: Dictionary, dt: float, target: Vector2, repulsion: bool) -> void:
 static func gate_axis(h: Dictionary) -> float:
 	var low := ARENA.position.x if h.vertical else ARENA.position.y
 	var high := ARENA.end.x if h.vertical else ARENA.end.y
-	var travel := maxf(0, h.age - h.warn) * h.speed
+	var travel: float = maxf(0, h.age - h.warn) * h.speed
 	return high - travel if h.reverse else low + travel
 
 static func hits(h: Dictionary, target: Vector2, radius: float) -> bool:
