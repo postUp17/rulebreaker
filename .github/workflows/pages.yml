@@ -31,7 +31,7 @@ jobs:
           install "${RUNNER_TEMP}/$engine" "${RUNNER_TEMP}/godot"
           template_dir="$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
           mkdir -p "$template_dir"
-          unzip -j -q "${RUNNER_TEMP}/templates.tpz" 'templates/web_release.zip' -d "$template_dir"
+          unzip -j -q "${RUNNER_TEMP}/templates.tpz" 'templates/web_nothreads_*.zip' -d "$template_dir"
           echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
       - name: Import and test
         run: |
