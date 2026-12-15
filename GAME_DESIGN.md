@@ -27,3 +27,23 @@ Zero's draw scale is 36% larger. The collision radius remains 10 pixels. Hazard 
 Black Hole targets moving gears and balls, with a limit of two captures per vortex. Conversion counts these interceptions. Moving rearms Frozen Time, and its normal cooldown still applies. Ghost Trail can extend the slow from Frozen Time or carry Clockbreaker's complete freeze. Overclock accelerates Guardian's cooldown and improves satellite reach. Reflector feeds Domino's three-target chain without recursion.
 
 A graze is eligible once per hazard, when moving close to its active boundary without contact or invulnerability, and has a short global cooldown. Repulsion feeds grazes into dash recovery. Prism Aegis and Stolen Tempo create different reasons to seek a near miss.
+
+## Survival pressure
+
+Threat tiers increase every 45 seconds. Spawn intervals shorten, the concurrent threat budget grows, and later placements can bring in multiple mobile hazards behind the initial warning. The normal director still reserves the arena for one large field pattern at a time.
+
+The Clockwork King opens with faster sweeps covered by loose orbs, alternates gapped gates with staggered impacts, then adds a pursuit strike that leads Zero's current movement. The final chime forces players to change their line around offset ring openings while dodging targeted bursts. Returning Kings use shorter intervals and an extra orb in the final phase. Every strike keeps an advance warning.
+
+## The title screen
+
+The portal scene frames Zero and the Clockwork King on the far side of the observatory. The hero composition leaves a quiet area for the gold wordmark and launch action. The setup strip shows the active character, Endless Survival, and the personal best. Five floating rules preview the collection. The catalog reveals other cards and named combinations as the player discovers them.
+
+The most recent twelve completed runs retain their builds, boss counts and combinations alongside older personal-best data. A paused run can be resumed from the menu during the same session. The brief entry animation can be skipped or disabled with Reduced Menu Motion.
+
+## Gameplay art direction and later cycles
+
+Beyond the first King encounter, the Brass Observatory fades into a deeper slate-and-indigo chamber. Floor light responds to environmental changes, boss phase changes, and exceptional rule activations. Warden fracture salvos warn both sides of the player's position. Later event cycles alternate the Eclipse Engine with Second Hand, a laser crossfire through staggered ricochet orbs.
+
+Paradox Foundry links a vortex capture to up to two nearby hazards and feeds each fragment into Conversion. It shares Domino's cooldown. Mirror Cascade instead improves Reflector's chain reach and cadence. Both chains resolve against the live hazard list once and cannot trigger themselves. The dash button buffers briefly during its final recovery frames.
+
+The title retains its existing picture and layout. A geometric, in-engine wordmark and subdued near-field cards use the observatory's measured mechanical forms. Local shadows and soft portal-coloured light keep Zero and the portal legible among the brass architecture.

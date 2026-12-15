@@ -1,0 +1,64 @@
+name: Publish RULEBREAKER
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rulebreaker-pages
+  cancel-in-progress: true
+
+env:
+  GODOT_RELEASE: 4.7.2-stable
+  GODOT_TEMPLATE_DIR: 4.7.2.stable
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and the web export template
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_RELEASE}"
+          engine="Godot_v${GODOT_RELEASE}_linux.x86_64"
+          curl --fail --location --retry 3 --output "${RUNNER_TEMP}/godot.zip" "$base/$engine.zip"
+          curl --fail --location --retry 3 --output "${RUNNER_TEMP}/templates.tpz" "$base/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q "${RUNNER_TEMP}/godot.zip" -d "${RUNNER_TEMP}"
+          install "${RUNNER_TEMP}/$engine" "${RUNNER_TEMP}/godot"
+          template_dir="$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          mkdir -p "$template_dir"
+          unzip -j -q "${RUNNER_TEMP}/templates.tpz" 'templates/web_release.zip' -d "$template_dir"
+          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+      - name: Import and test
+        run: |
+          godot --headless --editor --path . --import
+          timeout 120s godot --headless --path . --script tests/smoke.gd
+      - name: Export browser build
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release Web build/web/index.html
+          for file in index.html index.js index.wasm index.pck; do
+            test -s "build/web/$file"
+          done
+          touch build/web/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

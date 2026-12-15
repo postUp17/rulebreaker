@@ -22,10 +22,11 @@ const DATA = {
 }
 
 const LINKS = [
+	["foundry", "Paradox Foundry", ["blackhole", "domino", "conversion"], "A vortex capture chains into two nearby hazards. Each shard feeds Conversion. Shares Domino’s cooldown."],
 	["afterimage", "Frozen Afterimage", ["trail", "frozen"], "Dash trails last 3.4 seconds and slow hazards to 8% speed."],
 	["accretion", "Accretion Engine", ["blackhole", "conversion"], "Each vortex capture feeds Conversion."],
 	["relay_clock", "Clockwork Satellite", ["guardian", "overclock"], "Guardian recharges 40% faster and reaches farther."],
-	["cascade", "Mirror Cascade", ["reflect", "domino"], "Reflector can link 3 nearby hazards into an arc of bursts."],
+	["cascade", "Mirror Cascade", ["reflect", "domino"], "Reflector extends Domino’s reach and shortens its cooldown to 3 seconds."],
 	["relay", "Shield Relay", ["guardian", "conversion"], "Guardian feeds Conversion with each interception."],
 	["corridor", "Still Corridor", ["trail", "clock"], "Each fifth dash leaves a frozen trail for 2 seconds."],
 	["immortal", "The Immortal Guardian", ["reflect", "guardian", "conversion"], "Conversion restores a heart every 3 interceptions."],

@@ -26,7 +26,7 @@ The suite checks movement, boundaries, dash safety, warning geometry, the origin
 
 ## Phase 1 playtest
 
-Watch for whether you can read each opening warning while looking at Zero, whether the first draft gives you a difficult choice, and whether the King's final chime makes you want another attempt. The arena and bosses use raster illustrations. Zero, boss arms, and card emblems use layered procedural art. Dedicated character sprite sheets and full card illustrations are future art work. Long-term progression, run suspension, additional arenas and modes are later milestones. Cross-device performance and the sound mix still need hands-on testing.
+Watch for whether you can read each opening warning while looking at Zero, whether the first draft gives you a difficult choice, and whether the King's final chime makes you want another attempt. The arena and bosses use raster illustrations. Zero uses illustrated idle art and a six-frame walk cycle driven by movement speed. Hazard props, integrity gems, and all rule emblems use illustrated atlases. Boss mechanics and hazard telegraphs retain procedural overlays for visibility. Dedicated character sprite sheets and full card illustrations are future art work. Long-term progression, run suspension, additional arenas and modes are later milestones. Cross-device performance and the sound mix still need hands-on testing.
 
 ## Gameplay enhancement checkpoint
 
@@ -35,3 +35,13 @@ The original build is recoverable through Git tag `backup-phase-one`. Additional
 The updated pilot includes an adaptive route, a fixed perimeter loop, and a stationary route with Frozen Time. These are repeatable simulations, with contact damage enabled. The smoke suite additionally checks pattern warnings, splitting, mastery drafts, vortex captures, cooldowns and encounter timelines. In a first player run, check how quickly you notice the laser's rotation arrows, whether you move inward for the floor collapse, and which mastery changes your movement most.
 
 The soundscape is synthesized locally. The arena and both bosses use original generated illustrations, with procedural arm animation, atmosphere, player artwork and effects. The visuals were inspected on an Apple M1 Pro at desktop and smaller window sizes. Human balance, audio mix and broader hardware performance remain playtest items.
+
+## Title screen
+
+`game/title_menu.tscn` is the reusable title surface. Its artwork and shimmer are independent of the gameplay renderer. The new profile fields share the existing versioned configuration and retain unknown fields when writing. This preserves legacy personal bests and sound settings. Full builds and boss counts are recorded for runs that finish in this version. Resume preserves an existing run in memory for the current session.
+
+The menu has a dedicated original loop and sound cues. Smoke coverage includes navigation, immediate and skippable entry, same-session resume, and persisted records, collection, and preferences.
+
+## Gameplay identity pass
+
+The arena now crossfades into the deep observatory after the first King encounter, while play continues in the same coordinate space. The Warden's second phase, Second Hand and the boss floor lights are all driven by the survival clock. Smoke coverage includes buffered dash input, the two-target Foundry cap, and Second Hand warning state. Both the menu wordmark and its lighting overlays are drawn in-engine.

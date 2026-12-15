@@ -9,6 +9,8 @@ const Encounters = preload("res://game/encounters.gd")
 const King = preload("res://game/king.gd")
 const Audio = preload("res://game/audio.gd")
 const Art = preload("res://game/stage.gd")
+const TitleMenu = preload("res://game/title_menu.tscn")
+const Profile = preload("res://game/profile.gd")
 const Interface = preload("res://game/interface.gd")
 const ARENA = Hazards.ARENA
 var save_path := "user://records_v1.cfg"
@@ -23,9 +25,12 @@ var next_graze := 0.0
 var audio = Audio.new()
 var art = Art.new()
 var ui = Interface.new()
+var title = TitleMenu.instantiate()
+var profile = Profile.new()
 var draft_rng := RandomNumberGenerator.new()
 var seed_value := 0
 var mode := "menu"
+var resume_available := false
 var seconds := 0.0
 var next_draft := 20.0
 var offers: Array = []
@@ -36,7 +41,7 @@ var was_best := false
 var cause := ""
 var banner := ""
 var banner_left := 0.0
-var pending_dash := false
+var dash_buffer := 0.0
 var last_dash := false
 var selected := ""
 var sound := true
@@ -46,15 +51,20 @@ func _ready() -> void:
 	if config.load(save_path) == OK:
 		best = float(config.get_value("records", "best", 0.0))
 		sound = bool(config.get_value("settings", "sound", true))
+		profile.read(config)
 	add_child(audio)
-	audio.muted = not sound
+	apply_audio_settings()
 	art.run = self
 	add_child(art)
 	ui.run = self
 	add_child(ui)
+	title.run = self
+	add_child(title)
+	audio.set_layer(false, false, false, true)
 	ui.rebuild()
 
 func start(explicit_seed: int = 0) -> void:
+	resume_available = false
 	seed_value = explicit_seed if explicit_seed != 0 else randi()
 	player = Runner.new()
 	hazards = Hazards.new()
@@ -75,31 +85,52 @@ func start(explicit_seed: int = 0) -> void:
 	was_best = false
 	cause = ""
 	banner_left = 0
-	pending_dash = false
+	dash_buffer = 0.0
 	last_dash = false
 	art.reset()
 	set_mode("play")
 
 func set_mode(value: String) -> void:
+	if value == "menu":
+		resume_available = mode == "pause" or (mode == "menu" and resume_available)
+	elif value == "play" or value == "over":
+		resume_available = false
 	mode = value
-	pending_dash = false
+	dash_buffer = 0.0
 	if mode == "play":
 		player.grace = maxf(player.grace, 0.48)
-	audio.set_layer(mode in ["play", "pause", "draft", "selected"], king.active, encounters.mini_phase >= 0)
+	audio.set_layer(mode in ["play", "pause", "draft", "selected"], king.active, encounters.mini_phase >= 0, mode == "menu")
+	if mode == "menu":
+		title.open()
+	else:
+		title.hide()
 	ui.rebuild()
 
 func save_record() -> void:
 	var config := ConfigFile.new()
+	config.load(save_path)
+	profile.write(config)
 	config.set_value("records", "best", best)
 	config.set_value("settings", "sound", sound)
 	if config.save(save_path + ".tmp") == OK:
 		DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
 
 func toggle_sound() -> void:
-	sound = not sound
-	audio.muted = not sound
-	save_record()
+	set_sound_enabled(not sound)
 	ui.rebuild()
+
+func set_sound_enabled(value: bool) -> void:
+	sound = value
+	apply_audio_settings()
+	save_record()
+
+func apply_audio_settings() -> void:
+	audio.muted = not sound
+	audio.music_level = profile.music_level
+	audio.effects_level = profile.effects_level
+
+func dash_key_label() -> String:
+	return "SHIFT" if profile.dash_key == KEY_SHIFT else "SPACE"
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play":
@@ -113,9 +144,11 @@ func _input(event: InputEvent) -> void:
 			set_mode("pause")
 		elif mode == "pause":
 			set_mode("play")
+		elif mode == "menu":
+			title.finish_entry()
 		get_viewport().set_input_as_handled()
-	elif event.physical_keycode == KEY_SPACE and mode == "play":
-		pending_dash = true
+	elif event.physical_keycode == profile.dash_key and mode == "play":
+		dash_buffer = 0.105
 		get_viewport().set_input_as_handled()
 	elif mode == "draft" and event.physical_keycode in [KEY_1, KEY_2, KEY_3]:
 		var slot: int = event.physical_keycode - KEY_1
@@ -129,8 +162,9 @@ func _physics_process(dt: float) -> void:
 		int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 		int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 	)
-	var dash := pending_dash
-	pending_dash = false
+	var can_dash: bool = player.charges > 0 and player.dash_left <= 0
+	var dash := dash_buffer > 0 and can_dash
+	dash_buffer = 0.0 if dash else maxf(0.0, dash_buffer - dt)
 	simulate(dt, axis.normalized(), dash)
 
 func simulate(dt: float, direction: Vector2, dash: bool) -> void:
@@ -152,21 +186,24 @@ func simulate(dt: float, direction: Vector2, dash: bool) -> void:
 		rules.dash_finished(player, hazards.live)
 	last_dash = dashing
 	rules.tick(dt, seconds, player)
-	match king.step(dt, seconds, player.pos, hazards):
+	match king.step(dt, seconds, player.pos, player.velocity, hazards):
 		"enter":
 			announce("THE CLOCKWORK KING", 3.3)
 			audio.set_layer(true, true)
 			audio.play("king")
+			art.impact_light(ARENA.get_center(), Rules.GOLD, 295)
 		"clear":
 			announce("THE KING HAS FALLEN", 3.0)
 			audio.set_layer(true, false)
 			audio.play("clear")
 			player.grace = maxf(player.grace, 1.2)
 			art.burst(ARENA.get_center(), Rules.GOLD, 238, 42)
+			art.impact_light(ARENA.get_center(), Rules.CYAN, 325)
 		"phase":
 			announce(king.NAMES[king.phase()], 1.9)
 			art.burst(ARENA.get_center(), Rules.GOLD, 148, 24)
-			audio.play("pick")
+			audio.play("boss_shift")
+			art.impact_light(ARENA.get_center(), Rules.GOLD, 265)
 		"beat":
 			audio.play("warn")
 	if not king.active:
@@ -176,7 +213,7 @@ func simulate(dt: float, direction: Vector2, dash: bool) -> void:
 	rules.target_vortex(player, hazards.live)
 	for h in hazards.live:
 		var hazard_dt: float = dt * rules.scale(h)
-		rules.attract(h, hazard_dt, player)
+		rules.attract(h, hazard_dt, player, hazards.live)
 		hazards.step(h, hazard_dt, player.pos, rules.owned.has("repel"))
 		rules.intercept(h, player, hazards.live)
 		if Hazards.hits(h, player.pos, Runner.RADIUS):
@@ -204,13 +241,15 @@ func step_encounters() -> void:
 		"event":
 			announce(encounters.event_name, 2.2)
 			audio.play("event")
+			art.impact_light(ARENA.get_center(), Rules.VIOLET, 286)
 		"mini_enter":
 			announce("THE RIFT WARDEN", 2.5)
 			audio.set_layer(true, false, true)
 			audio.play("king")
 		"mini_phase":
 			announce("WARDEN  /  FRACTURE", 2.0)
-			audio.play("split")
+			audio.play("boss_shift")
+			art.impact_light(ARENA.get_center(), Rules.CYAN, 222)
 		"mini_clear":
 			announce("WARDEN DISMANTLED", 2.1)
 			audio.set_layer(true, false)
@@ -241,8 +280,9 @@ func damage(kind: String) -> void:
 		was_best = seconds > best
 		if was_best:
 			best = seconds
-			save_record()
 			audio.play("clear")
+		profile.finish(seconds, rules.owned, rules.combos, king.survived + encounters.mini_clears, cause)
+		save_record()
 		set_mode("over")
 
 func choose(id: String) -> void:
@@ -250,13 +290,17 @@ func choose(id: String) -> void:
 		return
 	selected = id
 	var discoveries := rules.take(id, player)
+	profile.learn(id, discoveries)
+	save_record()
 	for link in Cards.LINKS:
 		if link[0] in discoveries:
 			var title: String = link[1]
 			announce(title.to_upper(), 3.4)
 			art.burst(player.pos, Rules.GOLD, 185, 32)
 	art.burst(player.pos, Rules.CYAN, 82, 18)
-	audio.play("clear" if not discoveries.is_empty() else "pick")
+	if not discoveries.is_empty():
+		art.impact_light(player.pos, Rules.GOLD, 205)
+	audio.play("combo" if not discoveries.is_empty() else "pick")
 	set_mode("selected")
 
 func redraw_draft() -> void:
@@ -283,7 +327,15 @@ func _rule_effect(title: String, at: Vector2, color: Color, radius: float) -> vo
 	art.burst(at, color, radius, 13)
 	if not title.is_empty():
 		art.tag(title, at, color)
-		audio.play("rule")
+		if title in ["MIRROR CASCADE", "PARADOX FOUNDRY"]:
+			art.impact_light(at, color, radius)
+			audio.play("combo")
+		elif title in ["REFLECTOR", "GUARDIAN", "PRISM AEGIS", "BUBBLE WRAP"]:
+			audio.play("intercept")
+		elif title in ["FROZEN TIME", "CLOCKBREAKER", "STILL CORRIDOR", "STOLEN TEMPO"]:
+			audio.play("time_shift")
+		else:
+			audio.play("rule")
 
 static func clock(value: float) -> String:
 	var time := floori(value + 0.0001)

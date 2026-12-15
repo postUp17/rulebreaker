@@ -114,19 +114,25 @@ func intercept(h: Dictionary, player: RefCounted, live: Array) -> void:
 	h.vel = player.pos.direction_to(h.at) * 460.0
 	activation.emit(Cards.DATA[source][0].to_upper(), h.at, CYAN, 54.0)
 	if ready("domino"):
-		var targets := 0
-		for other in live:
-			if other.kind in Patterns.MOBILE and other.safe <= 0 and other.age >= other.warn and other.age < other.life and other.at.distance_to(h.at) < 158:
-				other.life = other.age
-				links.append({"from": h.at, "to": other.at, "left": 0.36})
-				activation.emit("", other.at, GOLD, 45.0)
-				targets += 1
-				if targets == 3:
-					break
-		if targets > 0:
-			cooldown.domino = 4.0
-			activation.emit("DOMINO EFFECT", h.at, GOLD, 116.0)
+		var cascade: bool = source == "reflect" and combos.has("cascade")
+		var reach := 204.0 if cascade else 158.0
+		if chain(h.at, live, reach, 3, GOLD) > 0:
+			cooldown.domino = 3.0 if cascade else 4.0
+			activation.emit("MIRROR CASCADE" if cascade else "DOMINO EFFECT", h.at, GOLD, reach * 0.72)
 	feed_conversion(player)
+
+func chain(at: Vector2, live: Array, reach: float, limit: int, tint: Color) -> int:
+	var count := 0
+	for other in live:
+		if other.kind not in Patterns.MOBILE or other.safe > 0 or other.age < other.warn or other.age >= other.life or at.distance_to(other.at) >= reach:
+			continue
+		other.life = other.age
+		links.append({"from": at, "to": other.at, "left": 0.36, "color": tint})
+		activation.emit("", other.at, tint, 45.0)
+		count += 1
+		if count == limit:
+			break
+	return count
 
 func feed_conversion(player: RefCounted) -> void:
 	if owned.has("conversion"):
@@ -162,7 +168,7 @@ func target_vortex(player: RefCounted, live: Array) -> void:
 				activation.emit("BLACK HOLE", vortex, VIOLET, 178.0)
 				return
 
-func attract(h: Dictionary, dt: float, player: RefCounted) -> void:
+func attract(h: Dictionary, dt: float, player: RefCounted, live: Array = []) -> void:
 	if vortex_left <= 0 or captures >= 2 or h.kind not in ["cog", "orb", "split"] or h.safe > 0 or h.age < h.warn or h.age >= h.life:
 		return
 	var distance: float = h.at.distance_to(vortex)
@@ -173,6 +179,13 @@ func attract(h: Dictionary, dt: float, player: RefCounted) -> void:
 		links.append({"from": h.at, "to": vortex, "left": 0.36})
 		activation.emit("CAPTURED", vortex, VIOLET, 69.0)
 		feed_conversion(player)
+		if combos.has("foundry") and ready("domino"):
+			var fused := chain(vortex, live, 176.0, 2, VIOLET)
+			if fused > 0:
+				cooldown.domino = 4.0
+				for fragment in fused:
+					feed_conversion(player)
+				activation.emit("PARADOX FOUNDRY", vortex, GOLD, 148.0)
 	elif distance < 196:
 		h.vel = h.vel.move_toward(h.at.direction_to(vortex) * 350.0, 900.0 * dt)
 

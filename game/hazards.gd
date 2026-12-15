@@ -46,7 +46,6 @@ func direct(dt: float, seconds: float, target: Vector2) -> bool:
 	next -= dt
 	if next > 0:
 		return false
-	next = maxf(1.22, 2.15 - seconds / 250)
 	# Teach the sweep and impact silhouettes before mixing large patterns.
 	if opening < 8:
 		const OPENING = ["beam", "orb", "impact", "orb", "ring", "gate", "split", "impact"]
@@ -55,7 +54,9 @@ func direct(dt: float, seconds: float, target: Vector2) -> bool:
 		next = BEATS[opening]
 		opening += 1
 		return true
-	next = maxf(0.86, 1.55 - seconds / 510.0)
+	var tier := mini(8, floori(seconds / 45.0))
+	next = maxf(0.56, 1.49 - tier * 0.105)
+	var budget := mini(48, 11 + tier * 5 + floori(seconds / 60.0))
 	var spent := 0
 	var heavy := false
 	for h in live:
@@ -72,7 +73,8 @@ func direct(dt: float, seconds: float, target: Vector2) -> bool:
 	var kind := options[rng.randi_range(0, options.size() - 1)]
 	if seconds >= 39 and seconds - last_collapse > 34 and not heavy:
 		kind = "collapse"
-	if spent + COST.get(kind, Patterns.COST.get(kind, 1)) > mini(24, 9 + floori(seconds / 12)):
+	var cost: int = COST.get(kind, Patterns.COST.get(kind, 1))
+	if spent + cost > budget:
 		next = 0.4
 		return false
 	var position := target
@@ -82,7 +84,22 @@ func direct(dt: float, seconds: float, target: Vector2) -> bool:
 		last_collapse = seconds
 		# Safe interior should remain navigable while the outer deck is gone.
 		live = live.filter(func(h): return h.kind != "split")
-	spawn(kind, position, seconds, rng.randi_range(0, 3))
+	var variant := rng.randi_range(0, 3)
+	spawn(kind, position, seconds, variant)
+	# Side threats build up steadily while the director reserves room for one large field.
+	var available := budget - spent - cost
+	if tier >= 2 and available >= 2 and kind not in ["collapse", "refuge", "gravity"]:
+		var group := mini(3, mini(tier / 2, available / 2))
+		for i in group:
+			var side := (variant + i + 1) % 4
+			var extra := spawn("orb" if (tier + i) % 2 == 0 else "cog", target, seconds, side)
+			extra.warn += 0.2 + i * 0.17
+		available -= group * 2
+	if tier >= 4 and kind == "impact" and available >= 4:
+		var offset := Vector2.from_angle(rng.randf_range(0, TAU)) * 112.0
+		var impact := spawn("impact", target + offset, seconds)
+		impact.warn += 0.3
+		impact.life += 0.3
 	return true
 
 func step(h: Dictionary, dt: float, target: Vector2, repulsion: bool) -> void:

@@ -58,3 +58,66 @@ def music(name,bpm,hard):
 music('orbit',111,False)
 music('escapement',139,True)
 music("fracture",126,True)
+
+cue('menu_hover', .12, [651, 1012], -9, .025)
+cue('menu_open', .35, [247, 370, 494], -14)
+def portal_entry():
+    rng = random.Random(812)
+    for i in range(round(0.81 * S)):
+        t = i / S
+        click = .21 * min(t / .003, 1) * math.exp(-42 * t) * (oscillator(730, t) + .35 * oscillator(1380, t))
+        swell = .31 * math.sin(math.pi * t / .81) ** 2 * oscillator(87 + 69 * t, t)
+        shimmer = 0.0
+        for index, tone in enumerate((294, 440, 587, 880)):
+            strike = t - index * .073
+            if strike >= 0:
+                shimmer += .11 * min(strike / .018, 1) * math.exp(-4.2 * strike) * (
+                    oscillator(tone, strike) + .24 * oscillator(tone * 2.009, strike)
+                )
+        air = .10 * math.sin(math.pi * t / .81) ** 3 * (rng.random() * 2 - 1)
+        yield click + swell + shimmer + air
+
+write('menu_enter', portal_entry())
+
+def observatory():
+    beat = 0.71
+    count = int(S * beat * 32)
+    track = [0.0] * count
+    rng = random.Random(391)
+
+    def overlay(start, length, sound):
+        for i in range(int(length * S)):
+            track[(int(start * S) + i) % count] += sound(i / S)
+
+    def note(midi):
+        return 440 * 2 ** ((midi - 69) / 12)
+
+    chords = [(38, 45, 53, 57), (34, 41, 50, 57), (41, 45, 52, 55), (36, 43, 50, 52)]
+    for i, chord in enumerate(chords):
+        start = i * beat * 8
+        for j, pitch in enumerate(chord):
+            freq = note(pitch)
+            overlay(start + j * 0.037, beat * 8,
+                    lambda t: .14 * min(t / .48, 1) * min((beat * 8 - t) / .60, 1)
+                    * (.65 * oscillator(freq, t) + .23 * oscillator(freq * 1.005, t)
+                       + .11 * oscillator(freq * 2, t) + .07 * oscillator(freq * 3.002, t)))
+        for j, p in enumerate((2, 3, 1, 3, 2, 1)):
+            freq = note(chord[p] + (12 if j in (0, 1, 3) else 0))
+            overlay(start + (j + 0.5*(j%2)) * beat * 1.20, 2.95,
+                    lambda t: .37 * min(t / .011, 1) * math.exp(-2.8*t)
+                    * (oscillator(freq, t) + .31 * oscillator(freq*2.004, t)
+                       + .12 * oscillator(freq*3.01, t)))
+        for j in range(8):
+            freq = 1250 if j%2 else 1670
+            overlay(start + j * beat, .085,
+                    lambda t: .16 * min(t / .0035, 1) * math.exp(-46*t)
+                    * (0.69 * oscillator(freq, t) + 0.31 * (rng.random()*2 - 1)))
+    write('observatory', track)
+
+observatory()
+
+
+cue('boss_shift', .88, [83, 125, 188, 251], 36, .12)
+cue('combo', .67, [349.23, 523.25, 698.46, 1046.5], 17, .035)
+cue('intercept', .31, [227, 389, 683], -94, .12)
+cue('time_shift', .62, [469, 739, 1051], -150, .025)

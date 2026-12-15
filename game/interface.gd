@@ -1,5 +1,9 @@
 extends Control
 
+const Illustration = preload("res://game/illustration.gd")
+const PROPS = preload("res://art/observatory_props.png")
+const EMBLEMS = preload("res://art/rule_emblems.png")
+const EMBLEM_ORDER = ["double", "momentum", "trail", "reflect", "bubble", "guardian", "frozen", "clock", "repel", "conversion", "domino", "overclock", "blackhole", "rift", "aegis", "tempo"]
 const Cards = preload("res://game/cards.gd")
 const IVORY = Color("#f4eddb")
 const GOLD = Color("#e9b87b")
@@ -16,9 +20,14 @@ var mono := SystemFont.new()
 var buttons: Array[Button] = []
 var hovered := ""
 var entered := 0.0
+var emblems: Array[AtlasTexture]
+var jewels: Array[AtlasTexture]
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	emblems = Illustration.regions(EMBLEMS, 4, 4)
+	jewels = Illustration.regions(PROPS, 4, 2)
 	serif.font_names = ["Palatino", "Georgia", "Times New Roman"]
 	sans.font_names = ["Avenir Next", "Trebuchet MS", "Arial"]
 	sans.font_weight = 600
@@ -36,9 +45,6 @@ func rebuild() -> void:
 	hovered = ""
 	entered = 0
 	match run.mode:
-		"menu":
-			action("Begin survival", Vector2(99, 441), Vector2(252, 58), run.start, true)
-			action("Sound  " + ("on" if run.sound else "off"), Vector2(362, 441), Vector2(132, 58), run.toggle_sound)
 		"play":
 			action("II", Vector2(1179, 22), Vector2(46, 43), func(): run.set_mode("pause"))
 		"draft":
@@ -52,7 +58,7 @@ func rebuild() -> void:
 			if run.reroll and not run.mastery_draft:
 				action("Reroll · 1 left", Vector2(542, 627), Vector2(196, 44), run.redraw_draft)
 		"selected":
-			action("Resume survival", Vector2(512, 527), Vector2(256, 58), func(): run.set_mode("play"), true)
+			action("Resume survival", Vector2(512, 548), Vector2(256, 49), func(): run.set_mode("play"), true)
 		"pause":
 			action("Resume", Vector2(288, 553), Vector2(158, 53), func(): run.set_mode("play"), true)
 			action("Restart", Vector2(457, 553), Vector2(150, 53), run.start)
@@ -102,7 +108,6 @@ func card_rect(i: int) -> Rect2:
 
 func _draw() -> void:
 	if run.mode == "menu":
-		menu()
 		return
 	hud()
 	match run.mode:
@@ -139,30 +144,17 @@ func wrap_text(value: String, at: Vector2, width: float, font_size: int, tint: C
 func panel(rect: Rect2, fill: Color = DARK, edge: Color = LINE) -> void:
 	draw_rect(rect, fill)
 	draw_rect(rect, edge, false, 1)
+	draw_rect(rect.grow(-5), Color(edge, edge.a * 0.42), false, 1)
+	for point in [rect.position + Vector2(6, 6), rect.end - Vector2(6, 6)]:
+		draw_circle(point, 2.0, Color(GOLD, 0.7), true, -1, true)
 	draw_line(rect.position, rect.position + Vector2(19, 0), GOLD, 2, true)
 	draw_line(rect.position, rect.position + Vector2(0, 19), GOLD, 2, true)
 	draw_line(rect.end, rect.end - Vector2(19, 0), GOLD, 2, true)
 	draw_line(rect.end, rect.end - Vector2(0, 19), GOLD, 2, true)
 
-func menu() -> void:
-	for i in 62:
-		draw_rect(Rect2(i * 13, 0, 14, 720), Color(0.026, 0.06, 0.09, 0.98 * pow(1.0 - i / 62.0, 1.45)))
-	label("T H E   B R A S S   O B S E R V A T O R Y", Vector2(101, 235), 13, GOLD, mono)
-	draw_line(Vector2(101, 250), Vector2(625, 250), Color("#a5835b"), 1, true)
-	label("RULEBREAKER", Vector2(92, 349), 88, IVORY, serif)
-	label("Break the rules. Survive the chaos.", Vector2(101, 388), 23, CYAN)
-	label("WASD / arrows   Move      SPACE   Dash      ESC   Pause", Vector2(101, 548), 15, DIM, mono)
-	if run.best > 0.0:
-		label("PERSONAL BEST   " + run.clock(run.best), Vector2(101, 590), 15, GOLD, mono)
-
 func heart(at: Vector2, full: bool) -> void:
-	var points := PackedVector2Array()
-	for i in 42:
-		var angle := TAU * i / 42
-		points.append(at + Vector2(16 * pow(sin(angle), 3), -(13 * cos(angle) - 5 * cos(angle * 2) - 2 * cos(angle * 3) - cos(angle * 4))) * 0.66)
-	draw_colored_polygon(points, Color("#f38a76") if full else Color("#25343c"))
-	points.append(points[0])
-	draw_polyline(points, Color("#ffcfac") if full else LINE, 1.2, true)
+	var jewel := jewels[6]
+	draw_texture_rect(jewel, Illustration.fit(jewel, at, Vector2(25, 25)), false, Color.WHITE if full else Color("#536b72a0"))
 
 func meter(at: Vector2, width: float, fraction: float, tint: Color) -> void:
 	draw_rect(Rect2(at, Vector2(width, 4)), Color("#25363d"))
@@ -170,6 +162,10 @@ func meter(at: Vector2, width: float, fraction: float, tint: Color) -> void:
 
 func hud() -> void:
 	draw_rect(Rect2(0, 0, 1280, 86), Color("#090f19f5"))
+	for x in [53, 298, 473, 758, 1148, 1227]:
+		draw_line(Vector2(x, 68), Vector2(x, 77), Color(GOLD, 0.55), 1, true)
+		draw_circle(Vector2(x, 75), 2, Color(GOLD, 0.72), true, -1, true)
+	draw_line(Vector2(54, 77), Vector2(1226, 77), Color(GOLD, 0.20), 1, true)
 	draw_line(Vector2(54, 85), Vector2(1226, 85), Color("#997850"), 1, true)
 	label("INTEGRITY", Vector2(55, 23), 12, DIM, mono)
 	for i in 3:
@@ -209,9 +205,9 @@ func hud() -> void:
 	draw_rect(Rect2(0, 675, 1280, 45), Color("#090f19f5"))
 	draw_line(Vector2(54, 675), Vector2(1226, 675), Color("#997850"), 1, true)
 	if run.rules.owned.is_empty():
-		var guide := "WASD / ARROWS  Move       SPACE  Dash through danger"
+		var guide: String = "WASD / ARROWS  Move       " + run.dash_key_label() + "  Dash through danger"
 		if run.seconds > 1.4:
-			guide = "Dashed lines warn. Space dashes through active hazards."
+			guide = "Dashed lines warn. " + run.dash_key_label() + " dashes through active hazards."
 		label(guide, Vector2(57, 702), 14, DIM, mono)
 	else:
 		var x := 57.0
@@ -245,43 +241,9 @@ func icon(id: String, at: Vector2, radius: float, tint: Color, ornate := true) -
 		for i in 4:
 			var point := Vector2.from_angle(i * TAU / 4) * 68
 			draw_colored_polygon(PackedVector2Array([point + Vector2.UP * 4, point + Vector2.RIGHT * 4, point + Vector2.DOWN * 4, point + Vector2.LEFT * 4]), tint)
-	match id:
-		"double", "momentum", "trail", "rift":
-			var count := 2 if id == "double" else 3
-			for i in count:
-				var x := (i - (count - 1) / 2.0) * 18
-				var a := Vector2(x - 14, -26 + i * 2)
-				var b := Vector2(x + 8, 0)
-				var c := Vector2(x - 14, 26 - i * 2)
-				draw_polyline(PackedVector2Array([a, b, c]), Color(tint, 0.29 + 0.69 * (i + 1) / count), 7, true)
-		"reflect", "bubble", "guardian", "aegis":
-			if id == "bubble":
-				draw_circle(Vector2.ZERO, 31, tint, false, 4, true)
-				draw_arc(Vector2.ZERO, 22, 3.4, 4.9, 20, tint, 4, true)
-			else:
-				var badge := PackedVector2Array([Vector2(0,-34), Vector2(27,-20), Vector2(23,13), Vector2(0,34), Vector2(-23,13), Vector2(-27,-20), Vector2(0,-34)])
-				draw_colored_polygon(badge, ink)
-				draw_polyline(badge, tint, 4, true)
-				if id == "guardian":
-					draw_line(Vector2(-36,14), Vector2(36,-14), tint, 4, true)
-					draw_circle(Vector2(33,-14), 9, tint, true, -1, true)
-		"clock", "frozen", "overclock", "tempo":
-			draw_arc(Vector2.ZERO, 31, -2.7, 2.85, 60, tint, 4, true)
-			for i in 8:
-				var d := Vector2.from_angle(i * TAU / 8)
-				draw_line(d * 23, d * 29, tint, 2, true)
-			draw_polyline(PackedVector2Array([Vector2(0,-18), Vector2.ZERO, Vector2(15,8)]), tint, 5, true)
-			if id == "frozen":
-				draw_line(Vector2(-28, 30), Vector2(29, -31), tint, 3, true)
-			if id == "overclock":
-				draw_circle(Vector2(28, -27), 8, tint, true, -1, true)
-		_:
-			for i in (5 if id == "domino" else 4):
-				var p := Vector2.from_angle(i * TAU / (5.0 if id == "domino" else 4.0) - PI / 2) * 24
-				draw_line(p * 0.34, p * 0.83, tint, 3, true)
-				var glyph := PackedVector2Array([p + Vector2.UP * 9, p + Vector2.RIGHT * 8, p + Vector2.DOWN * 9, p + Vector2.LEFT * 8, p + Vector2.UP * 9])
-				draw_polyline(glyph, tint, 3, true)
-			draw_circle(Vector2.ZERO, 5, tint, true, -1, true)
+	var texture := emblems[EMBLEM_ORDER.find(id)]
+	var size := Vector2.ONE * (86.0 if ornate else 100.0)
+	draw_texture_rect(texture, Illustration.fit(texture, Vector2.ZERO, size), false)
 	draw_set_transform(Vector2.ZERO)
 
 func veil() -> void:
@@ -319,15 +281,28 @@ func selection() -> void:
 	var id: String = run.selected
 	var tint := card_color(id)
 	panel(Rect2(360, 128, 560, 477), DARK, tint)
+	var discovered_combo: Array = []
+	for link in Cards.LINKS:
+		if run.banner_left > 0 and link[1].to_upper() == run.banner:
+			discovered_combo = link
+			break
+	var found := not discovered_combo.is_empty()
 	var glow := minf(1, entered * 3.6)
-	icon(id, Vector2(640, 281), 66 + 6 * (1.0 - glow), Color(tint, 0.55 + 0.45 * glow))
-	label("RULE REWRITTEN", Vector2(640, 175), 13, tint, mono, true)
-	label(Cards.DATA[id][0], Vector2(640, 416), 52, IVORY, serif, true)
+	if found:
+		var focus := Vector2(640, 261)
+		draw_circle(focus, 82, Color("#dcb37122"), true, -1, true)
+		for i in 6:
+			var angle := i * TAU / 6 + entered * 0.34
+			draw_arc(focus, 83, angle, angle + 0.63, 19, Color(GOLD, 0.45 * glow), 1.9, true)
+	icon(id, Vector2(640, 261), 61 + 6 * (1.0 - glow), Color(tint, 0.55 + 0.45 * glow))
+	label("RULE REWRITTEN", Vector2(640, 173), 13, tint, mono, true)
+	label(Cards.DATA[id][0], Vector2(640, 390 if found else 408), 48, IVORY, serif, true)
 	var desc: String = Cards.DATA[id][2]
 	var text_width := sans.get_string_size(desc, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	wrap_text(desc, Vector2(maxf(402, 640 - text_width / 2), 454), 476, 16, DIM)
-	if run.banner_left > 0 and Cards.LINKS.any(func(link): return link[1].to_upper() == run.banner):
-		label(run.banner, Vector2(640, 505), 15, GOLD, mono, true)
+	wrap_text(desc, Vector2(maxf(402, 640 - text_width / 2), 423 if found else 449), 476, 16, DIM)
+	if found:
+		label(discovered_combo[1], Vector2(640, 485), 20, GOLD, serif, true)
+		wrap_text(discovered_combo[3], Vector2(402, 508), 476, 14, GOLD)
 
 func summary(pause: bool) -> void:
 	veil()

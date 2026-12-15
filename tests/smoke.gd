@@ -21,24 +21,53 @@ func check(ok: bool, description: String) -> void:
 
 func verify() -> void:
 	run = Game.instantiate()
+	var temporary_profile := OS.get_temp_dir().path_join("rulebreaker-suite-%d.cfg" % OS.get_process_id())
+	run.save_path = temporary_profile
 	root.add_child(run)
 	run.set_physics_process(false)
 	run.audio.muted = true
 	check(run.mode == "menu", "Main scene opens at the menu")
-	run.ui.buttons[0].pressed.emit()
-	check(run.mode == "play", "Begin survival button enters the run")
+	check(run.title.start_button != null, "Play page exposes the working start button")
+	run.title.start_button.pressed.emit()
+	check(run.title.entering and run.mode == "menu", "Start button triggers the title transition first")
+	run.title.finish_entry()
+	check(run.mode == "play", "Skipping the title transition enters survival")
+	title_navigation()
 	movement()
 	geometry()
 	collision()
 	cards()
+	foundry()
+	dash_buffer()
+	late_event()
 	mastery()
 	integration()
 	records()
 	run.free()
+	if FileAccess.file_exists(temporary_profile):
+		DirAccess.remove_absolute(temporary_profile)
 	await process_frame
 	await process_frame
 	print("RULEBREAKER smoke complete. Failures: ", failures)
 	quit(0 if failures == 0 else 1)
+
+func title_navigation() -> void:
+	run.simulate(DT, Vector2.RIGHT, false)
+	var before: Vector2 = run.player.pos
+	var saved_time: float = run.seconds
+	run.set_mode("pause")
+	run.set_mode("menu")
+	check(run.resume_available and run.title.visible, "Leaving pause exposes an in-session continuation")
+	for section in ["Characters", "Rule Collection", "Records", "Settings", "Play"]:
+		run.title.navigate(section)
+		check(run.title.page == section and run.title.content.get_child_count() > 0, "Title navigation opens " + section)
+	run.title.resume()
+	check(run.mode == "play" and run.seconds == saved_time and run.player.pos == before, "Resume preserves the in-session run")
+	run.profile.reduced_motion = true
+	run.set_mode("menu")
+	run.title.start_button.pressed.emit()
+	check(run.mode == "play" and run.seconds == 0.0, "Reduced motion starts survival without the portal animation")
+	run.profile.reduced_motion = false
 
 func movement() -> void:
 	var p := Runner.new()
@@ -182,6 +211,51 @@ func cards() -> void:
 	rules.tick(DT, 0.0, p)
 	check(rules.freeze_armed, "Movement rearms Frozen Time")
 
+
+func foundry() -> void:
+	var rules := Rules.new()
+	var pilot := Runner.new()
+	var field := Hazards.new()
+	for id in ["blackhole", "domino", "conversion"]:
+		rules.take(id, pilot)
+	check(rules.combos.has("foundry"), "The vortex, Domino and Conversion discover Paradox Foundry")
+	pilot.hearts = 1
+	rules.vortex = Vector2(640, 410)
+	rules.vortex_left = 3.0
+	var caught := field.spawn("orb", rules.vortex, 150)
+	caught.at = rules.vortex
+	caught.age = caught.warn
+	var other_hazards: Array[Dictionary] = []
+	for i in 4:
+		var h := field.spawn("cog", rules.vortex, 150)
+		h.at = rules.vortex + Vector2(43 + i * 17, 0)
+		h.age = h.warn
+		other_hazards.append(h)
+	rules.attract(caught, DT, pilot, field.live)
+	check(rules.interceptions == 3 and rules.cooldown.domino > 0, "A capture and two chain shards charge Conversion through a shared cooldown")
+	check(other_hazards.filter(func(h): return h.life == h.age).size() == 2, "Foundry does not recursively consume additional hazards")
+
+func dash_buffer() -> void:
+	run.start(17)
+	run.player.charges = 0
+	run.player.recharge = 0.032
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_SPACE
+	press.pressed = true
+	run._input(press)
+	for i in 5:
+		run._physics_process(DT)
+	check(run.player.dashes == 1, "A dash pressed just before recharge is buffered and fires once")
+
+func late_event() -> void:
+	run.start(17)
+	run.encounters.event_at = 420.0
+	run.encounters.mini_at = INF
+	var outcome: String = run.encounters.step(420.0, run.player.pos, run.hazards)
+	check(outcome == "event" and run.encounters.event_name == "SECOND HAND" and run.hazards.live.size() == 5, "Later cycles introduce the Second Hand crossfire")
+	for hazard in run.hazards.live:
+		check(hazard.age < hazard.warn, "Second Hand telegraphs every hazard before activation")
+
 func mastery() -> void:
 	var rules := Rules.new()
 	var player := Runner.new()
@@ -218,6 +292,9 @@ func integration() -> void:
 		var draft_count := 0
 		var observed_max := 0
 		var hit_count := 0
+		var early_pressure := 0
+		var late_pressure := 0
+		var king_peak := 0
 		for frame in 60 * 360:
 			# Isolate pacing from human skill so all boss phases and repeated cycles run.
 			run.player.grace = 2.0
@@ -246,13 +323,21 @@ func integration() -> void:
 				draft_count += 1
 			if run.king.active:
 				phases[run.king.phase()] = true
+				king_peak = maxi(king_peak, run.hazards.live.size())
+			if frame >= 60 * 25 and frame < 60 * 55:
+				early_pressure += run.hazards.live.size()
+			if frame >= 60 * 315 and frame < 60 * 345:
+				late_pressure += run.hazards.live.size()
 			for h in run.hazards.live:
 				encountered[h.kind] = true
 				if Hazards.hits(h, run.player.pos, Runner.RADIUS):
 					hit_count += 1
 			observed_max = maxi(observed_max, run.hazards.live.size())
 		check(phases.size() == 3 and run.king.survived == 2, "All Clockwork King phases and repeat encounters complete")
-		check(encountered.size() == Hazards.COST.size() + Patterns.COST.size() and observed_max < 27 and draft_count == Cards.DATA.size() - Cards.MASTERY.size() + 1, "Director varies hazards, caps density and exhausts the card pool")
+		check(encountered.size() == Hazards.COST.size() + Patterns.COST.size() and observed_max <= 52 and draft_count == Cards.DATA.size() - Cards.MASTERY.size() + 1, "Director varies hazards, caps density and exhausts the card pool")
+		check(late_pressure > early_pressure * 2, "Late survival sustains more than twice the early hazard density")
+		check(king_peak >= 9, "King phases overlap multiple attacks")
+		print("  Early average %.1f, late average %.1f, King peak %d" % [early_pressure / 1800.0, late_pressure / 1800.0, king_peak])
 		check(run.encounters.mini_clears == 2, "Both scripted Warden encounters complete")
 		print("Seed %d · %s · %d drafts · %d boss clears · peak %d hazards · %d unprotected-contact frames" % [seed_value, run.clock(run.seconds), draft_count, run.king.survived, observed_max, hit_count])
 	run.start(11)
@@ -278,6 +363,11 @@ func records() -> void:
 	run.damage("cog")
 	check(run.was_best and run.best == 184.0, "New record is recognized on death")
 	run.toggle_sound()
+	run.profile.learn("trail", ["afterimage"])
+	run.profile.dash_key = KEY_SHIFT
+	run.profile.music_level = 0.45
+	run.profile.low_effects = true
+	run.save_record()
 	var config := ConfigFile.new()
 	check(config.load(path) == OK, "Record file is readable after atomic replacement")
 	check(config.get_value("records", "best", 0) == 184.0, "Record survives settings save")
@@ -286,5 +376,7 @@ func records() -> void:
 	reopened.save_path = path
 	root.add_child(reopened)
 	check(reopened.best == 184.0 and not reopened.sound, "Fresh game instance restores record and settings")
+	check(reopened.profile.history[0].seconds == 184.0 and "trail" in reopened.profile.discovered and "afterimage" in reopened.profile.combinations, "History and discovered rules survive reopening")
+	check(reopened.profile.dash_key == KEY_SHIFT and is_equal_approx(reopened.audio.music_level, 0.45) and reopened.profile.low_effects, "Control, graphics and audio settings survive reopening")
 	reopened.free()
 	DirAccess.remove_absolute(path)
