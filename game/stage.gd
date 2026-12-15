@@ -550,29 +550,35 @@ func draw_warden() -> void:
 
 func draw_orb(at: Vector2, radius: float, age: float, reflected: bool) -> void:
 	var lens := reflected_glass if reflected else orb_glass
-	var warm := Color("#7fc4b5") if reflected else Color("#c18b5b")
+	var brass := Color("#85beb2") if reflected else Color("#b67f4d")
+	var light := Color("#a0ecdc") if reflected else Color("#ffd395")
 	var shadow := Vector2(radius * 2.05, radius * 1.3)
 	draw_texture_rect(impact_falloff, Rect2(at + Vector2(3, radius * 0.37) - shadow * 0.5, shadow), false, Color("#070b13a5"))
-	draw_circle(at, radius, Color("#241b21"), true, -1, true)
+
+	# The spinning housing grips a fixed, inset glass core at three points.
+	draw_circle(at, radius, Color("#191f25"), true, -1, true)
+	var core_radius := radius * 0.65
 	var points := PackedVector2Array()
 	var uvs := PackedVector2Array()
-	for i in 50:
-		var d := Vector2.from_angle(i * TAU / 50)
-		points.append(at + d * (radius - 2.0))
-		uvs.append(Vector2(0.5, 0.5) + d * 0.5)
+	for i in 32:
+		var direction := Vector2.from_angle(i * TAU / 32)
+		points.append(at + direction * core_radius)
+		uvs.append(Vector2(0.5, 0.5) + direction * 0.5)
 	draw_polygon(points, PackedColorArray([Color.WHITE]), uvs, lens)
-	draw_arc(at, radius - 1.1, 0, TAU, 48, Color(warm, 0.8), 1.65, true)
-	# A rotating bronze seam leaves the rounded glass and fixed studio highlight legible.
-	draw_set_transform(at, age * 2.0)
-	var band_height := radius * 0.21
-	var band := PackedVector2Array([Vector2(-radius + 1, -band_height * 0.55), Vector2(-radius * 0.48, -band_height), Vector2(radius * 0.48, -band_height), Vector2(radius - 1, -band_height * 0.55), Vector2(radius - 1, band_height * 0.55), Vector2(radius * 0.48, band_height), Vector2(-radius * 0.48, band_height), Vector2(-radius + 1, band_height * 0.55)])
-	draw_colored_polygon(band, Color("#392a29") if not reflected else Color("#233b39"))
-	draw_line(band[1], band[2], warm, 1.25, true)
-	draw_line(band[5], band[6], Color(warm, 0.48), 1.0, true)
-	for side in [-1, 1]:
-		draw_circle(Vector2(radius * side * 0.64, 0), maxf(1.2, radius * 0.077), warm, true, -1, true)
-	draw_set_transform(Vector2.ZERO)
-	draw_arc(at - Vector2(1, 1), radius * 0.75, 3.65, 4.55, 14, Color(1, 0.91, 0.80, 0.56), 1.4, true)
+	draw_arc(at, core_radius, 0, TAU, 32, Color("#33282a"), 1.6, true)
+	draw_arc(at, core_radius * 0.82, 3.75, 4.65, 12, Color(light, 0.66), 1.25, true)
+
+	for i in 3:
+		var angle := age * 1.7 + i * TAU / 3
+		draw_arc(at, radius * 0.88, angle - 0.84, angle + 0.84, 16, brass.darkened(0.48), radius * 0.19, true)
+		draw_arc(at, radius * 0.95, angle - 0.73, angle + 0.73, 16, Color(brass, 0.85), 1.15, true)
+		draw_set_transform(at, angle)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(0.59, -0.13) * radius, Vector2(0.78, -0.22) * radius, Vector2(0.94, -0.15) * radius,
+			Vector2(0.94, 0.15) * radius, Vector2(0.78, 0.22) * radius, Vector2(0.59, 0.13) * radius
+		]), brass)
+		draw_line(Vector2(0.68, -0.08) * radius, Vector2(0.68, 0.08) * radius, light, 1.4, true)
+		draw_set_transform(Vector2.ZERO)
 
 func painted_hazard(h: Dictionary, radius: float, tint: Color) -> void:
 	var at: Vector2 = h.at

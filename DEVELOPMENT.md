@@ -10,6 +10,7 @@ Import `project.godot` in Godot 4 and press F6 with `main.tscn` open, or press F
 - `runner.gd` owns movement, dash charges, health and recovery state. `hazards.gd` holds hazard geometry, lifecycle and threat budget. `king.gd` owns the encounter timeline.
 - `cards.gd` holds immutable definitions, weighted offers and declarative synergy requirements. Run-local `rules.gd` owns cooldowns and interactions, emitting a presentation signal for effects. Domino resolves at most two additional cogs in the same pass.
 - `stage.gd`, `interface.gd` and `audio.gd` present the simulation. Distinct RNG streams keep visual effects and offer rolls independent from hazard positions.
+- Rolling orbs use a three-clamp clockwork housing around a glass core. Reflected orbs use turquoise brass and glass. The housing is drawn within the existing collision radius.
 - Records and mute preference use a versioned Godot config file with a temporary-file replacement. Runs start fresh after leaving the game.
 
 ## Verification
